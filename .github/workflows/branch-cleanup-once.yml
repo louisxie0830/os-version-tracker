@@ -1,0 +1,77 @@
+name: One-time branch cleanup
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/branch-cleanup-once.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: one-time-branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Archive commits and remove the four requested branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          const repo = process.env.GITHUB_REPOSITORY;
+          if (repo !== 'louisxie0830/os-version-tracker') throw new Error('Unexpected repository');
+          const keep = 'master';
+          const targets = [
+            {
+              "name": "codex/security-center-20261122",
+              "sha": "f02cf0eb5f139e6ab146713dffe2cec7fb9c2211"
+            },
+            {
+              "name": "dependabot/npm_and_yarn/npm-minor-16631b99ac",
+              "sha": "eb5268f1990c173e9336f150953e6d1a1ad3b939"
+            },
+            {
+              "name": "fix/bank-app-release-notifications",
+              "sha": "48bb5b5d3103ac89686f5dab6deea727ab3a13eb"
+            },
+            {
+              "name": "fix/notification-freshness-20261203",
+              "sha": "fd00b00e8a79bcc84df6b69b3eed6aa955109b98"
+            }
+          ];
+          const api = 'https://api.github.com/repos/' + repo;
+          const headers = { Authorization: 'Bearer ' + process.env.GH_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+          async function request(route, method = 'GET', body) {
+            const response = await fetch(api + route, { method, headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(30000) });
+            if (response.status === 404) return null;
+            if (!response.ok) throw new Error(method + ' ' + route + ': HTTP ' + response.status + ' ' + (await response.text()).slice(0, 500));
+            return response.status === 204 ? {} : response.json();
+          }
+          const metadata = await request('');
+          if (metadata.default_branch !== keep) throw new Error('Default branch changed');
+          const main = await request('/git/ref/heads/' + keep);
+          if (main.object.sha !== process.env.GITHUB_SHA) throw new Error('master moved after this cleanup was scheduled');
+          for (const target of targets) {
+            if (target.name === keep) throw new Error('Refusing to remove master');
+            const current = await request('/git/ref/heads/' + encodeURIComponent(target.name));
+            if (!current) { console.log('Already absent: ' + target.name); continue; }
+            if (current.object.sha !== target.sha) throw new Error('Branch moved; not deleting: ' + target.name);
+            const backup = 'branch-backup-20261203/' + target.name;
+            const tag = await request('/git/ref/tags/' + encodeURIComponent(backup));
+            if (tag && tag.object.sha !== target.sha) throw new Error('Backup tag differs: ' + backup);
+            if (!tag) await request('/git/refs', 'POST', { ref: 'refs/tags/' + backup, sha: target.sha });
+            const checked = await request('/git/ref/heads/' + encodeURIComponent(target.name));
+            if (!checked || checked.object.sha !== target.sha) throw new Error('Branch changed before deletion: ' + target.name);
+            await request('/git/refs/heads/' + encodeURIComponent(target.name), 'DELETE');
+            console.log('Deleted ' + target.name + '; commit preserved at ' + backup + ' (' + target.sha + ')');
+          }
+          const remaining = await request('/branches?per_page=100');
+          if (remaining.length !== 1 || remaining[0].name !== keep) throw new Error('Unexpected remaining branches: ' + remaining.map(branch => branch.name).join(', '));
+          console.log('Verified: master is the only remaining branch.');
+          JS
