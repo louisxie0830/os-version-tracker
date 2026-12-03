@@ -2,8 +2,6 @@
 
 **iOS 與 Android 開發者的上架雷達**：最新系統版本，以及隨之而來的 Xcode、SDK、商店上架規定與相容性問題。
 
-🔗 **網站：<https://louisxie0830.github.io/os-version-tracker/>**（每日排程三次，可安裝成 PWA）
-
 ## 功能
 
 | 區塊 | 內容 |
@@ -71,7 +69,7 @@ npm start                 # 在終端機印出版本與開發者須知
 建置靜態網站（輸出到 `site/`）：
 
 ```bash
-SITE_URL=https://louisxie0830.github.io/os-version-tracker npm run build:static
+SITE_URL=https://example.com npm run build:static
 ```
 
 伺服器的最外層有錯誤邊界：無效的 request target 回 400，其他未預期的錯誤回 500（不含錯誤內容，安全標頭保留）；已經開始送出內容時改為中斷連線，不會寫出第二個回應。
