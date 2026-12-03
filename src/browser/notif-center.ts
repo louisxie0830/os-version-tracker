@@ -24,6 +24,7 @@
   interface NotifData {
     cachedAt: string;
     newByDay?: Record<string, number>;
+    today?: { date: string; count: number; items: NotifItem[] };
     total?: number;
     items: NotifItem[];
   }
@@ -77,12 +78,21 @@
       const permissionButton = this.querySelector<HTMLButtonElement>('[data-notif-permission]');
       const summary = this.querySelector<HTMLElement>('[data-notif-summary]');
       const updated = this.querySelector<HTMLElement>('[data-notif-updated]');
+      const viewButtons = this.querySelectorAll<HTMLButtonElement>('[data-notif-view]');
       if (!bell || !panel || !list || !badge || !source) return false;
 
       let data: NotifData;
       try { data = JSON.parse(source.textContent || '') as NotifData; } catch { data = { cachedAt: '', items: [] }; }
       let { cachedAt, items } = data;
       let newByDay = data.newByDay;
+      let historyItems = items;
+      let todaySnapshot = data.today;
+      let view: 'today' | 'recent' = todaySnapshot ? 'today' : 'recent';
+      const combine = (recent: NotifItem[], today: NotifData['today']): NotifItem[] => [...new Map([...recent, ...(today?.items ?? [])].map(item => [item.id, item])).values()];
+      items = combine(historyItems, todaySnapshot);
+      const displayedItems = (): NotifItem[] => view === 'today'
+        ? todaySnapshot?.date === taipeiDay(Date.now()) ? todaySnapshot.items : []
+        : historyItems;
       let updateFailed = false;
       const pageCachedAt = cachedAt;
       const known = store.get(KNOWN_KEY);
@@ -137,9 +147,9 @@
 
       const renderStatus = (): void => {
         const today = taipeiDay(Date.now());
-        const added = newByDay?.[today] ?? items.filter(item => item.firstSeen && Number.isFinite(Date.parse(item.firstSeen)) && taipeiDay(Date.parse(item.firstSeen)) === today).length;
+        const added = todaySnapshot ? (todaySnapshot.date === today ? todaySnapshot.items.length : 0) : newByDay?.[today] ?? items.filter(item => item.firstSeen && Number.isFinite(Date.parse(item.firstSeen)) && taipeiDay(Date.parse(item.firstSeen)) === today).length;
         const unread = items.filter(item => !read.has(item.id)).length;
-        if (summary) summary.textContent = `今天首次收錄 ${added} 則 · 清單未讀 ${unread} 則（顯示最近 ${items.length} 則）`;
+        if (summary) summary.textContent = `今天首次收錄 ${added} 則 · 全部未讀 ${unread} 則（${view === 'today' ? '今天收錄' : '最近通知'} ${displayedItems().length} 則）`;
         if (updated) {
           const at = Date.parse(cachedAt);
           const freshness = Number.isFinite(at) && taipeiDay(at) !== today ? '；今天尚未更新資料' : '';
@@ -155,11 +165,13 @@
         badge.hidden = unread.length === 0;
         bell.setAttribute('aria-label', unread.length ? `通知，${unread.length} 則未讀` : '通知');
         renderStatus();
-        if (items.length) list.replaceChildren(...items.map(entry));
+        const visible = displayedItems();
+        for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.notifView === view));
+        if (visible.length) list.replaceChildren(...visible.map(entry));
         else {
           const empty = document.createElement('li');
           empty.className = 'notif-empty';
-          empty.textContent = '目前沒有通知';
+          empty.textContent = view === 'today' ? '今天尚無新收錄通知；請留意上方資料更新時間。' : '目前沒有通知';
           list.replaceChildren(empty);
         }
         if (focusedId !== undefined) {
@@ -223,9 +235,13 @@
           if (!Array.isArray(latest.items) || !Number.isFinite(Date.parse(latest.cachedAt))) throw new Error('Invalid notification data');
           // An older cached response must never replace a newer notification list.
           if (latest.cachedAt < cachedAt) return;
-          const fresh = latest.items.filter(item => !known.has(item.id));
-          const changed = JSON.stringify(latest.items) !== JSON.stringify(items);
-          items = latest.items;
+          if (latest.today && (!Array.isArray(latest.today.items) || latest.today.count !== latest.today.items.length)) throw new Error('Invalid daily notification data');
+          const incoming = combine(latest.items, latest.today);
+          const fresh = incoming.filter(item => !known.has(item.id));
+          const changed = JSON.stringify({ items: latest.items, today: latest.today }) !== JSON.stringify({ items: historyItems, today: todaySnapshot });
+          historyItems = latest.items;
+          todaySnapshot = latest.today;
+          items = incoming;
           cachedAt = latest.cachedAt;
           newByDay = latest.newByDay;
           updateFailed = false;
@@ -245,6 +261,11 @@
           }
         } catch { updateFailed = true; renderStatus(); }
       };
+
+      for (const button of viewButtons) button.addEventListener('click', () => {
+        view = button.dataset.notifView === 'today' ? 'today' : 'recent';
+        render();
+      }, { signal });
 
       bell.addEventListener('click', event => {
         event.stopPropagation();
@@ -289,7 +310,7 @@
       syncPermissionButton();
 
       // Only while the page is visible: a background tab checks again when it comes back
-      const timer = setInterval(() => { if (document.visibilityState === 'visible') void poll(); }, POLL_MS);
+      const timer = setInterval(() => { if (document.visibilityState === 'visible') { render(); void poll(); } }, POLL_MS);
       signal.addEventListener('abort', () => clearInterval(timer));
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void poll(); }, { signal });
       return true;

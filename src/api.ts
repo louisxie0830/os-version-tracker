@@ -1,5 +1,6 @@
 import type { AllVersions, SourceKey } from './fetch-all.js';
 import { buildNowCards } from './now.js';
+import { buildNotificationSnapshot } from './changes.js';
 import { versionRangeStatus } from './fetchers/security.js';
 import { REPO_BLOB, SOURCE_REGISTER, termsOf } from './source-registry.js';
 import type { SourceInfo } from './types.js';
@@ -164,7 +165,7 @@ function envelope(data: AllVersions, sources: SourceKey[], payload: unknown, sit
  * clients keep working); license, termsUrl and attribution are added next to it for every source
  */
 export function legacyApiJson(data: AllVersions, siteUrl: string) {
-  return { ...data, sources: publicSources(data.sources), license: API_LICENSE, termsUrl: `${siteUrl}/legal/`, attribution: attributionFor(Object.keys(data.sources) as SourceKey[]) };
+  return { ...data, notifications: buildNotificationSnapshot(data.tracked, data.cachedAt), sources: publicSources(data.sources), license: API_LICENSE, termsUrl: `${siteUrl}/legal/`, attribution: attributionFor(Object.keys(data.sources) as SourceKey[]) };
 }
 
 /** api/index.json: what's available, with every source's health */

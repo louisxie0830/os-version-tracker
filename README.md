@@ -158,6 +158,10 @@ npm run test:e2e                            # 用固定資料建立暫存網站�
 
 `sources` 中 `ok: false` 表示該來源這次抓取失敗，`data` 可能不完整。`license`、`termsUrl`、`attribution` 是各來源的授權、條款與須標示的來源或作者，轉用資料時請一併保留。`api.json` 仍保留，一次回傳全部資料（沒有外層包裝）。
 
+批次與小鈴鐺的「今天」統一使用台灣日期（`Asia/Taipei`）及 `firstSeen` 首次收錄時間，不用文章發布日期 `date`。批次讀取 `api.json.notifications.today.items`，筆數為 `notifications.today.count`；這份 `notifications` 與 `notifications.json` 完全相同。`today.date` 是該份資料的批次日期，執行批次時必須確認等於當天台灣日期，`notifications.cachedAt` 也必須等於最外層 `cachedAt`，否則視為資料尚未更新。今天清單不受最近通知 40 筆上限影響；小鈴鐺預設顯示「今天收錄」，歷史通知另由「最近通知」檢視。
+
+可執行 `node scripts/read-today-notifications.js` 取得經日期與一致性檢查的今日通知 JSON；也可在指令後指定自己的 API 網址。資料過期、不同版本混用或筆數不符時會回傳非零結束碼，避免批次把昨天資料當成今天。
+
 ## 專案結構
 
 ```

@@ -503,7 +503,8 @@ ${entries}
  * Compact feed for the in-page notification center, which polls it while the site is open
  * (api.json is much larger). Newest first by when the item first appeared.
  */
-export function buildNotificationsJson(items: TrackedItem[], cachedAt: string, limit = 40): string {
+export function buildNotificationSnapshot(items: TrackedItem[], cachedAt: string, limit = 40) {
+  items = [...new Map(items.map(item => [item.id, item])).values()];
   // Count the complete feed before limiting the panel. A date here means first collected in Taiwan,
   // never the original publication date (or a deadline's future effective date).
   const newByDay: Record<string, number> = {};
@@ -518,8 +519,15 @@ export function buildNotificationsJson(items: TrackedItem[], cachedAt: string, l
   const sorted = [...items]
     .sort((a, b) => rank(b) - rank(a)
       || (rank(a) === 0 ? a.date.localeCompare(b.date) : (b.firstSeen ?? b.date).localeCompare(a.firstSeen ?? a.date)))
-    .slice(0, limit)
     // kindLabel and platformClass: how the center shows the item, so the browser keeps no copy of the names
     .map(({ id, kind, platform, title, detail, url, date, datePrecision, firstSeen, author }) => ({ id, kind, kindLabel: KIND_LABEL[kind], platform, platformClass: platformClass(platform), title, detail, url: safeUrl(url) ?? '', date, ...(datePrecision ? { datePrecision } : {}), firstSeen, ...(author ? { author: { name: author.name, url: safeUrl(author.url) } } : {}) }));
-  return JSON.stringify({ cachedAt, newByDay, total: items.length, items: sorted });
+  const date = dayOf(cachedAt);
+  const todayItems = sorted.filter(item => item.firstSeen && Number.isFinite(Date.parse(item.firstSeen)) && dayOf(item.firstSeen) === date);
+  return { cachedAt, timeZone: 'Asia/Taipei' as const, dateBasis: 'firstSeen' as const, newByDay, total: items.length,
+    today: { date, count: todayItems.length, items: todayItems }, items: sorted.slice(0, limit) };
+}
+
+/** The bell and api.json use the same dated snapshot; publication dates never select today's items. */
+export function buildNotificationsJson(items: TrackedItem[], cachedAt: string, limit = 40): string {
+  return JSON.stringify(buildNotificationSnapshot(items, cachedAt, limit));
 }

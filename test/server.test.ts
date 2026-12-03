@@ -86,6 +86,8 @@ test('health, API and generated feeds', async () => {
   assert.match((await get('/feed.xml')).type, /application\/atom\+xml/);
   const notifications = JSON.parse((await get('/notifications.json')).body);
   assert.ok(Array.isArray(notifications.items));
+  const complete = JSON.parse((await get('/api.json')).body);
+  assert.deepEqual(complete.notifications, notifications, 'the batch API and bell serve an identical notification snapshot');
 });
 
 test('the page renders every section and no active-scheme links', async () => {

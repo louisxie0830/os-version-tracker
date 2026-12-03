@@ -40,6 +40,10 @@ jobs:
       # --ignore-scripts: dependencies' install scripts never run on the runner
       - run: npm ci --ignore-scripts
 
+      # Include production and development dependencies; any known low-or-higher issue blocks publication.
+      - name: Audit dependency security
+        run: npm audit --audit-level=low --include=dev
+
       - name: Type-check
         run: npx tsc --noEmit
 

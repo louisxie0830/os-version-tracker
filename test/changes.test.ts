@@ -231,3 +231,20 @@ test('notification daily counts use Taiwan first-seen dates and the complete fee
   assert.equal(json.total, 62);
   assert.deepEqual(json.newByDay, { '2026-12-03': 60 });
 });
+
+test('today notifications use the batch Taiwan date, ignoring publication and effective dates and the recent-list cap', async () => {
+  const { buildNotificationSnapshot } = await import('../src/changes.ts');
+  const inputs = [
+    { ...item('late'), kind: 'dev-news' as const, date: '2026-11-09', firstSeen: '2026-12-02T16:01:00Z' },
+    { ...item('published-today'), kind: 'dev-news' as const, date: '2026-12-03', firstSeen: '2026-12-02T15:59:00Z' },
+    { ...item('future-deadline'), date: '2027-04-01', firstSeen: '2026-12-03T00:00:00Z' },
+    { ...item('baseline'), date: '2026-12-03' },
+  ];
+  const snapshot = buildNotificationSnapshot(inputs, '2026-12-03T01:00:00Z', 1);
+  assert.equal(snapshot.today.date, '2026-12-03');
+  assert.equal(snapshot.timeZone, 'Asia/Taipei');
+  assert.equal(snapshot.dateBasis, 'firstSeen');
+  assert.equal(snapshot.today.count, 2);
+  assert.deepEqual(snapshot.today.items.map(item => item.id), ['future-deadline', 'late']);
+  assert.equal(snapshot.items.length, 1, 'the history cap never truncates today');
+});

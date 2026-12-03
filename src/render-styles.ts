@@ -803,6 +803,8 @@ a.case-count:hover { text-decoration: underline; }
 .notif-link { border: 0; background: none; color: var(--accent-deep); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
 .notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 .notif-status { flex-shrink: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 0.875rem; color: var(--muted); }
+.notif-views { display: flex; gap: 16px; margin-top: 6px; }
+.notif-views [aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
 .notif-status p { margin: 0; line-height: 1.6; }
 .notif-status [data-notif-summary] { color: var(--ink); font-weight: 600; }
 /* An item: a link, or a button when it has no link (both mark it read) */

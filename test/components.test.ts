@@ -721,6 +721,8 @@ function notifCenter(registry: ReturnType<typeof loadComponents>, items: unknown
       ['button', { 'data-notif-mark-read': '' }],
       ['p', { 'data-notif-summary': '' }],
       ['p', { 'data-notif-updated': '' }],
+      ['button', { 'data-notif-view': 'today' }],
+      ['button', { 'data-notif-view': 'recent' }],
       ['ul', { 'data-notif-list': '' }],
     ]],
     ['script', { 'data-notif-items': '' }],
@@ -1088,7 +1090,7 @@ test('notif-center shows Taiwan collection time, publication date, today count a
   assert.match(root.querySelector('[data-notif-summary]')!.textContent, /今天首次收錄 60 則/);
   assert.match(root.querySelector('[data-notif-updated]')!.textContent, /2026\/12\/02 23:19.*今天尚未更新/);
   click(root.querySelector('[data-notif-mark-read]')!);
-  assert.match(root.querySelector('[data-notif-summary]')!.textContent, /清單未讀 0 則/);
+  assert.match(root.querySelector('[data-notif-summary]')!.textContent, /全部未讀 0 則/);
 });
 
 test('notif-center polling refreshes changed content with the same IDs and reports failed checks', async t => {
@@ -1114,4 +1116,25 @@ test('notif-center polling refreshes changed content with the same IDs and repor
   await poll();
   assert.equal(root.querySelector('.notif-title')!.textContent, 'Corrected');
   assert.doesNotMatch(root.querySelector('[data-notif-updated]')!.textContent, /通知檢查失敗|今天尚未更新/);
+});
+
+test('bell defaults to the same Taiwan-today items as the batch and keeps history separate across midnight', t => {
+  let now = Date.parse('2026-12-03T00:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const registry = loadComponents();
+  const today = { id: 'today', kind: 'dev-news', platform: 'iOS', title: 'Old article collected today', date: '2026-11-09', firstSeen: '2026-12-02T22:00:00Z' };
+  const older = { ...today, id: 'yesterday', title: 'Earlier collection', firstSeen: '2026-12-02T00:00:00Z' };
+  const root = notifCenter(registry, [today, older]);
+  root.querySelector('script')!.textContent = JSON.stringify({ cachedAt: '2026-12-03T00:00:00Z', today: { date: '2026-12-03', count: 1, items: [today] }, items: [today, older] });
+  connectAll(root);
+  const titles = () => root.querySelectorAll('.notif-title').map(el => el.textContent);
+  assert.deepEqual(titles(), [today.title]);
+  click(root.querySelector('[data-notif-view="recent"]')!);
+  assert.deepEqual(titles(), [today.title, older.title]);
+  click(root.querySelector('[data-notif-view="today"]')!);
+  assert.deepEqual(titles(), [today.title]);
+  now = Date.parse('2026-12-03T16:00:00Z');
+  click(root.querySelector('[data-notif-view="today"]')!);
+  assert.deepEqual(titles(), [], 'yesterday\'s snapshot cannot become today\'s notifications');
+  assert.match(root.querySelector('[data-notif-updated]')!.textContent, /今天尚未更新/);
 });

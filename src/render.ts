@@ -118,7 +118,8 @@ export function renderHTML(data: AllVersions, options: RenderOptions = {}): stri
           <div class="notif-status">
             <p data-notif-summary role="status"></p>
             <p data-notif-updated></p>
-            <p>依首次收錄時間排序；紅色數字是此裝置的未讀數。</p>
+            <p>今天依台灣收錄日期篩選，與 API 今日通知相同；紅色數字是此裝置的總未讀數。</p>
+            <div class="notif-views"><button type="button" class="notif-link" data-notif-view="today" aria-pressed="true">今天收錄</button><button type="button" class="notif-link" data-notif-view="recent" aria-pressed="false">最近通知</button></div>
           </div>
           <ul class="notif-list" id="notif-list" data-notif-list></ul>
           <div class="notif-foot">

@@ -27,12 +27,12 @@ test('api.json and api/* keep the original source shape: no staleFrom', () => {
 export const API_JSON_FIELDS = [
   'agpJdk', 'android', 'androidActions', 'androidCompat', 'androidNews', 'androidToolchain', 'announcedDevices', 'appleDeadline',
   'appleNews', 'appleStatus', 'attribution', 'bankChanges', 'bankTrend', 'cachedAt', 'ciImages', 'cordova', 'crashes', 'devNews',
-  'frameworks', 'googleDeadline', 'ios', 'iosActions', 'iosAdoption', 'iosToolchain', 'license', 'osShare', 'privacy', 'recent',
+  'frameworks', 'googleDeadline', 'ios', 'iosActions', 'iosAdoption', 'iosToolchain', 'license', 'notifications', 'osShare', 'privacy', 'recent',
   'security', 'sources', 'termsUrl', 'timeline', 'tracked', 'twBanks', 'xcodeSupport',
 ];
 const full: AllVersions = { ...snap, devNews: [], cordova: null, security: null, appleStatus: null, frameworks: null, bankChanges: [], bankTrend: [] };
 
-test('api.json: exactly the fields it has always had', () => {
+test('api.json: keeps existing fields and adds the shared notification snapshot', () => {
   assert.deepEqual(Object.keys(legacyApiJson(full, SITE)).sort(), API_JSON_FIELDS);
 });
 
@@ -80,4 +80,15 @@ test('the page states the refresh cadence readers can count on', async () => {
   const { renderHTML } = await import('../src/render.ts');
   assert.match(renderHTML(snap, { refreshMinutes: 12 * 60 }), /官方來源每天約 2 次自動更新/);
   assert.match(renderHTML(snap, { refreshMinutes: 10 }), /每 10 分鐘自動更新/);
+});
+
+test('api.json and notifications.json share exactly the same daily items, count and snapshot time', async () => {
+  const { buildNotificationsJson } = await import('../src/changes.ts');
+  const data = { ...full, cachedAt: '2026-12-03T00:00:00Z', tracked: [
+    { id: 'old-post-newly-seen', kind: 'dev-news' as const, platform: 'iOS' as const, title: 'Late collection', detail: '', url: 'https://example.com/', date: '2026-11-09', firstSeen: '2026-12-02T22:00:00Z' },
+  ] };
+  const complete = legacyApiJson(data, SITE);
+  assert.deepEqual(complete.notifications, JSON.parse(buildNotificationsJson(data.tracked, data.cachedAt)));
+  assert.equal(complete.notifications.today.count, 1);
+  assert.equal(complete.notifications.today.date, '2026-12-03');
 });
