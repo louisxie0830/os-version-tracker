@@ -115,6 +115,11 @@ export function renderHTML(data: AllVersions, options: RenderOptions = {}): stri
             <strong>通知中心</strong>
             <button class="notif-link" id="notif-mark-read" type="button" data-notif-mark-read>全部標為已讀</button>
           </div>
+          <div class="notif-status">
+            <p data-notif-summary role="status"></p>
+            <p data-notif-updated></p>
+            <p>依首次收錄時間排序；紅色數字是此裝置的未讀數。</p>
+          </div>
           <ul class="notif-list" id="notif-list" data-notif-list></ul>
           <div class="notif-foot">
             <button class="btn" id="notif-permission" type="button" data-notif-permission hidden>開啟系統通知</button>

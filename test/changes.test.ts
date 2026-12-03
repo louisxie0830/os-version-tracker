@@ -223,3 +223,11 @@ test('deadlines announced by month or year carry it into notifications.json, the
   assert.deepEqual(json.items.map((i: { title: string; datePrecision?: string }) => [i.title, i.datePrecision]), [['Y', 'year'], ['D', undefined], ['M', 'month']]);
   assert.match(buildAtomFeed(tracked, 'https://site', '2026-10-26T00:00:00Z'), /\[iOS\] 2027-04（月份） M/);
 });
+
+test('notification daily counts use Taiwan first-seen dates and the complete feed before its display limit', () => {
+  const items = Array.from({ length: 60 }, (_, i) => ({ id: `n${i}`, kind: 'dev-news' as const, platform: 'iOS' as const, title: `T${i}`, detail: '', url: '', date: '2026-11-09', firstSeen: '2026-12-02T16:30:00Z' }));
+  const json = JSON.parse(buildNotificationsJson([...items, { ...items[0], id: 'baseline', firstSeen: undefined }, { ...items[0], id: 'invalid', firstSeen: 'bad' }], '2026-12-03T00:00:00Z'));
+  assert.equal(json.items.length, 40);
+  assert.equal(json.total, 62);
+  assert.deepEqual(json.newByDay, { '2026-12-03': 60 });
+});

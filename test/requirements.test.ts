@@ -21,7 +21,7 @@ test('parseAppleRequirements: upcoming requirements with dates', () => {
   assert.equal(target.date, '2026-09-09');
   assert.equal(target.title, 'iOS and iPadOS minimum system requirements');
   assert.equal(target.platform, 'iOS');
-  assert.ok(target.url.startsWith(APPLE_REQUIREMENTS_URL));
+  assert.equal(new URL(target.url).origin, new URL(APPLE_REQUIREMENTS_URL).origin);
 
   const sdk = items.find(i => i.title === 'SDK minimum requirements');
   assert.equal(sdk?.date, '2026-04-28');
@@ -293,4 +293,14 @@ test('Play policy: a timeout on the primary locale tries the official en-GB page
     console.warn = warn;
     setRetryDelay(1500);
   }
+});
+
+test('Apple Support requirements are read with heading links and date headings after the News migration', () => {
+  const items = parseAppleRequirements(`<main><h2><a href='/support/upcoming-requirements/requirement-20260909a'>iOS and iPadOS minimum system requirements</a></h2><h5>Since September 9, 2026</h5><p>iOS and iPadOS apps uploaded to App Store Connect must target iOS 13 or later.</p><p><a href='/help/'>Learn about submitting apps</a></p><h3><a href='/support/upcoming-requirements/requirement-20260428a'>SDK minimum requirements</a></h3><h5>Since April 28, 2026</h5><p>Apps must be built with Xcode 26 or later.</p></main>`);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].date, '2026-09-09');
+  assert.match(items[0].detail, /^iOS and iPadOS apps/);
+  assert.doesNotMatch(items[0].detail, /Learn about|SDK minimum requirements/);
+  assert.equal(items[1].date, '2026-04-28');
+  assert.ok(items[0].url.startsWith(APPLE_REQUIREMENTS_URL));
 });

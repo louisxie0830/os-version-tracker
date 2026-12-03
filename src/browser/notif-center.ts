@@ -23,6 +23,8 @@
   }
   interface NotifData {
     cachedAt: string;
+    newByDay?: Record<string, number>;
+    total?: number;
     items: NotifItem[];
   }
 
@@ -32,6 +34,11 @@
   const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
   const KNOWN_KEY = 'notif-known';
   const READ_KEY = 'notif-read';
+  const taipeiDay = (at: number): string => new Date(at + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const taipeiTime = (iso: string): string => {
+    const at = Date.parse(iso);
+    return Number.isFinite(at) ? new Date(at + 8 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ').replace(/-/g, '/') : '未知';
+  };
 
   const store = {
     get(key: string): Set<string> {
@@ -68,11 +75,15 @@
       const badge = this.querySelector<HTMLElement>('[data-notif-badge]');
       const source = this.querySelector('script[data-notif-items]');
       const permissionButton = this.querySelector<HTMLButtonElement>('[data-notif-permission]');
+      const summary = this.querySelector<HTMLElement>('[data-notif-summary]');
+      const updated = this.querySelector<HTMLElement>('[data-notif-updated]');
       if (!bell || !panel || !list || !badge || !source) return false;
 
       let data: NotifData;
       try { data = JSON.parse(source.textContent || '') as NotifData; } catch { data = { cachedAt: '', items: [] }; }
       let { cachedAt, items } = data;
+      let newByDay = data.newByDay;
+      let updateFailed = false;
       const pageCachedAt = cachedAt;
       const known = store.get(KNOWN_KEY);
       const read = store.get(READ_KEY);
@@ -113,7 +124,8 @@
           span(`tl-platform ${item.platformClass ?? ''}`, item.platform),
           span('', item.kindLabel ?? ''),
           // A post shows when it was published (as the feed does, changes.ts shownDate); the rest when they appeared
-          span('', ((PUBLISHED_KINDS.has(item.kind) || item.kind === 'bank') && item.date ? item.date : item.firstSeen || item.date).slice(0, 10).replace(/-/g, '/')),
+          ...(item.firstSeen ? [span('', `首次收錄 ${taipeiTime(item.firstSeen)}（台灣）`)] : []),
+          ...((PUBLISHED_KINDS.has(item.kind) || item.kind === 'bank') && item.date ? [span('', `${item.kind === 'bank' ? '事件日期' : '發布'} ${item.date.slice(0, 10).replace(/-/g, '/')}`)] : []),
           // A requirement also says when it takes effect, as the webhook message does
           ...(item.kind === 'deadline' && item.date ? [span('', `生效 ${item.datePrecision === 'year' ? `${item.date.slice(0, 4)} 年內` : item.datePrecision === 'month' ? `${item.date.slice(0, 4)}/${Number(item.date.slice(5, 7))} 月` : item.date.slice(0, 10).replace(/-/g, '/')}`)] : []),
         );
@@ -123,6 +135,18 @@
         return li;
       };
 
+      const renderStatus = (): void => {
+        const today = taipeiDay(Date.now());
+        const added = newByDay?.[today] ?? items.filter(item => item.firstSeen && Number.isFinite(Date.parse(item.firstSeen)) && taipeiDay(Date.parse(item.firstSeen)) === today).length;
+        const unread = items.filter(item => !read.has(item.id)).length;
+        if (summary) summary.textContent = `今天首次收錄 ${added} 則 · 清單未讀 ${unread} 則（顯示最近 ${items.length} 則）`;
+        if (updated) {
+          const at = Date.parse(cachedAt);
+          const freshness = Number.isFinite(at) && taipeiDay(at) !== today ? '；今天尚未更新資料' : '';
+          updated.textContent = `資料更新 ${taipeiTime(cachedAt)}（台灣時間）${freshness}${updateFailed ? '；通知檢查失敗，顯示上次資料' : ''}`;
+        }
+      };
+
       const render = (): void => {
         // Rebuilding the list mustn't drop the reader's focus: it goes back to the same item
         const focusedId = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
@@ -130,6 +154,7 @@
         badge.textContent = unread.length > 99 ? '99+' : String(unread.length);
         badge.hidden = unread.length === 0;
         bell.setAttribute('aria-label', unread.length ? `通知，${unread.length} 則未讀` : '通知');
+        renderStatus();
         if (items.length) list.replaceChildren(...items.map(entry));
         else {
           const empty = document.createElement('li');
@@ -188,18 +213,25 @@
 
       let lastPoll = Date.now();
       const poll = async (): Promise<void> => {
+        renderStatus();
         if (Date.now() - lastPoll < MIN_POLL_GAP_MS) return;
         lastPoll = Date.now();
         try {
           const res = await fetch('notifications.json', { cache: 'no-store' });
-          if (!res.ok) return;
+          if (!res.ok) throw new Error('Notification request failed');
           const latest = await res.json() as NotifData;
+          if (!Array.isArray(latest.items) || !Number.isFinite(Date.parse(latest.cachedAt))) throw new Error('Invalid notification data');
+          // An older cached response must never replace a newer notification list.
+          if (latest.cachedAt < cachedAt) return;
           const fresh = latest.items.filter(item => !known.has(item.id));
-          const changed = latest.items.length !== items.length || latest.items.some((item, i) => item.id !== items[i]?.id);
+          const changed = JSON.stringify(latest.items) !== JSON.stringify(items);
           items = latest.items;
           cachedAt = latest.cachedAt;
+          newByDay = latest.newByDay;
+          updateFailed = false;
           // The list and the count always follow the items (an item can also drop out)
           if (changed) render();
+          else renderStatus();
           if (fresh.length) {
             remember(fresh);
             const heading = document.createElement('strong');
@@ -211,7 +243,7 @@
             const toast = showToast('資料已更新，重新整理即可看到最新內容', { actions: [{ label: '重新整理', run: () => location.reload() }], closable: true, timeout: 12_000 });
             if (toast) toast.dataset.refresh = '';
           }
-        } catch {}
+        } catch { updateFailed = true; renderStatus(); }
       };
 
       bell.addEventListener('click', event => {
@@ -238,6 +270,7 @@
         badge.textContent = unread > 99 ? '99+' : String(unread);
         badge.hidden = unread === 0;
         bell.setAttribute('aria-label', unread ? `通知，${unread} 則未讀` : '通知');
+        renderStatus();
       }, { signal });
       this.querySelector('[data-notif-mark-read]')?.addEventListener('click', () => {
         for (const item of items) read.add(item.id);

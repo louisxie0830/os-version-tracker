@@ -802,6 +802,9 @@ a.case-count:hover { text-decoration: underline; }
 .notif-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
 .notif-link { border: 0; background: none; color: var(--accent-deep); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
 .notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.notif-status { flex-shrink: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 0.875rem; color: var(--muted); }
+.notif-status p { margin: 0; line-height: 1.6; }
+.notif-status [data-notif-summary] { color: var(--ink); font-weight: 600; }
 /* An item: a link, or a button when it has no link (both mark it read) */
 .notif-entry { display: grid; gap: 4px; width: 100%; padding: 11px 16px; color: var(--ink); font: inherit; text-align: left; text-decoration: none; background: none; border: 0; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
 .notif-entry:hover { background: var(--bg); }

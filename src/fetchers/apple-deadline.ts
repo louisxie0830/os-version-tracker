@@ -2,6 +2,7 @@ import RssParser from 'rss-parser';
 import { fetchFeed } from './feed.js';
 import type { SubmissionDeadline, SDKRequirement } from '../types.js';
 import { feedDay } from '../taipei-date.js';
+import { cleanText } from './html-table.js';
 
 export const APPLE_NEWS_RSS_URL = 'https://developer.apple.com/news/rss/news.rss';
 
@@ -10,6 +11,7 @@ interface FeedItem {
   link?: string;
   content?: string;
   contentSnippet?: string;
+  'content:encoded'?: string;
   pubDate?: string;
 }
 
@@ -26,8 +28,8 @@ export async function parseAppleSubmissionFeed(xml: string): Promise<SubmissionD
 
 /** A post announcing a minimum SDK: "Starting <date>" and "… apps must be built with the … SDK" */
 const MONTH = '(?:January|February|March|April|May|June|July|August|September|October|November|December)';
-const announcesSdkMinimum = (text: string) => /\bStarting\s+\S+\s+(?:\d{1,2},\s+)?\d{4}\b/.test(text)
-  && /\bapps?\s+must\s+be\s+built\s+with\s+the\s+[^\n]*?SDK/i.test(text);
+const announcesSdkMinimum = (text: string) => /\bStarting\s+\S+\s+(?:\d{1,2},\s+)?\d{4}\b/i.test(text)
+  && /\bapps?\s+(?:must|need to|will need to)\s+be\s+built\s+with\s+(?:the\s+)?[^\n]*?SDK/i.test(text);
 
 /**
  * Picks the newest post announcing a minimum SDK, by what it says: Apple announces it in a post of its own
@@ -36,16 +38,16 @@ const announcesSdkMinimum = (text: string) => /\bStarting\s+\S+\s+(?:\d{1,2},\s+
  * the post exists and can't be read.
  */
 export function parseAppleSubmissionFeedItems(items: FeedItem[]): SubmissionDeadline | null {
-  const text = (i: FeedItem) => (i.contentSnippet ?? i.content ?? '').replace(/\u00a0/g, ' ');
+  const text = (i: FeedItem) => cleanText(i['content:encoded'] || i.content || i.contentSnippet || '').replace(/\u00a0/g, ' ');
   const item = items.find(i => announcesSdkMinimum(text(i)))
     // A post titled as one whose wording changed: read it anyway, so the change fails loudly
     ?? items.find(i => /sdk/i.test(i.title ?? '') && /requirement/i.test(i.title ?? ''));
 
-  if (!item?.contentSnippet && !item?.content) {
+  if (!item || !text(item)) {
     return null;
   }
 
-  const parsed = parseAppleSubmissionText(item.contentSnippet ?? item.content ?? '', item.pubDate);
+  const parsed = parseAppleSubmissionText(text(item), item.pubDate);
   return item.link && /^https:\/\//.test(item.link) ? { ...parsed, url: item.link } : parsed;
 }
 
@@ -55,7 +57,7 @@ export function parseAppleSubmissionFeedItems(items: FeedItem[]): SubmissionDead
  */
 export function parseAppleSubmissionText(text: string, pubDate?: string): SubmissionDeadline {
   // Apple's posts use non-breaking spaces ("iOS\u00a026"); normalise so values compare/display cleanly
-  text = text.replace(/\u00a0/g, ' ');
+  text = cleanText(text).replace(/\u00a0/g, ' ');
   // "Starting April 28, 2026," or, a month only, "Starting April 2027 ,"
   // A month by name only: "Starting Spring 2027" is no date to put on a calendar, and fails loudly
   const dateMatch = text.match(new RegExp(`Starting\\s+(${MONTH})\\s+(?:(\\d{1,2}),\\s+)?(\\d{4})\\b`));
@@ -65,7 +67,7 @@ export function parseAppleSubmissionText(text: string, pubDate?: string): Submis
   const [, month, day, year] = dateMatch;
 
   const requirements: SDKRequirement[] = [];
-  const reqPattern = /(\w[\w\s&]*?)\s+apps?\s+must\s+be\s+built\s+with\s+the\s+([^\n]*?SDK(?:\s+or\s+later)?)/gi;
+  const reqPattern = /\b((?:iOS|iPadOS|macOS|tvOS|visionOS|watchOS)(?:\s*(?:,|&|and)\s*(?:iOS|iPadOS|macOS|tvOS|visionOS|watchOS))*)\s+apps?\s+(?:must|need to|will need to)\s+be\s+built\s+with\s+(?:the\s+)?(.+?\bSDK(?:\s+or\s+later)?)/gi;
   let match: RegExpExecArray | null;
   while ((match = reqPattern.exec(text)) !== null) {
     requirements.push({

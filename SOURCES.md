@@ -161,7 +161,7 @@
 - 風險：高
 - 授權或條款：Apple 網站使用條款
 - 端點：
-  - HTML 網頁 `https://developer.apple.com/news/upcoming-requirements/`（條款：<https://www.apple.com/legal/internet-services/terms/site.html>）
+  - HTML 網頁 `https://developer.apple.com/support/upcoming-requirements/`（條款：<https://www.apple.com/legal/internet-services/terms/site.html>）
   - HTML 網頁 `https://developer.apple.com/help/app-store-connect/release-notes/`（條款：<https://www.apple.com/legal/internet-services/terms/site.html>）
 - 說明：只取規定名稱與生效日期。只取版本、日期與規定名稱等事實資訊並附原始連結
 

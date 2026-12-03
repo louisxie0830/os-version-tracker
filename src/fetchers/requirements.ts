@@ -7,7 +7,7 @@ import { APPLE_NEWS_RSS_URL } from './apple-deadline.js';
 import { compareVersions } from '../versions.js';
 
 const APPLE_NEWS_URL = 'https://developer.apple.com/news/';
-export const APPLE_REQUIREMENTS_URL = 'https://developer.apple.com/news/upcoming-requirements/';
+export const APPLE_REQUIREMENTS_URL = 'https://developer.apple.com/support/upcoming-requirements/';
 export const PLAY_POLICY_URL = 'https://support.google.com/googleplay/android-developer/table/12921780?hl=en';
 // Another official English localisation; only tried after a 429, never for ordinary parse errors.
 export const PLAY_POLICY_FALLBACK_URL = 'https://support.google.com/googleplay/android-developer/table/12921780?hl=en-GB';
@@ -174,12 +174,18 @@ export function parseAppleRequirements(html: string): Deadline[] {
   // A class token exactly ("article-text", not "article-text-wrapper"), on any element, up to that element's end
   const cls = (name: string) => String.raw`class="(?:[^"]*\s)?${name}(?:\s[^"]*)?"`;
   const element = (name: string) => new RegExp(String.raw`<(\w+)[^>]*${cls(name)}[^>]*>([\s\S]*?)<\/\1>`);
-  const re = new RegExp(String.raw`<a\b([^>]*${cls('article-title')}[^>]*)>\s*<h2[^>]*>([\s\S]*?)<\/h2>\s*<\/a>([\s\S]*?)(?=<a\b[^>]*${cls('article-title')}|$)`, 'g');
-  for (const m of html.matchAll(re)) {
-    const [, attrs, title, block] = m;
-    const href = attrs.match(/\bhref="([^"]+)"/)?.[1];
-    const when = block.match(element('article-date'))?.[2];
-    const body = block.match(element('article-text'))?.[2] ?? '';
+  // Both the former News markup (<a><h2>…) and the Support markup (<h2><a>…) are used.
+  const re = /<a\b([^>]*\bhref\s*=\s*["'][^"']+["'][^>]*)>\s*<h[2-4]\b[^>]*>([\s\S]*?)<\/h[2-4]>\s*<\/a>|<h[2-4]\b[^>]*>\s*<a\b([^>]*\bhref\s*=\s*["'][^"']+["'][^>]*)>([\s\S]*?)<\/a>\s*<\/h[2-4]>/gi;
+  const headings = [...html.matchAll(re)];
+  for (const [index, m] of headings.entries()) {
+    const attrs = m[1] ?? m[3];
+    const title = m[2] ?? m[4];
+    const block = html.slice(m.index! + m[0].length, headings[index + 1]?.index ?? html.length);
+    const href = attrs.match(/\bhref\s*=\s*["']([^"']+)["']/)?.[1];
+    const plain = cleanText(block);
+    const dated = new RegExp(`\\b(?:Since|Starting|Beginning)\\s+(?:${MONTH_NAMES.join('|')})\\s+(?:\\d{1,2},?\\s+)?20\\d{2}\\b`, 'i');
+    const when = block.match(element('article-date'))?.[2] ?? plain.match(dated)?.[0];
+    const body = block.match(element('article-text'))?.[2] ?? plain.replace(dated, '').trim();
     if (!href || !when) continue;
     const whenText = cleanText(when).replace(/^(Since|Starting|Beginning)\s+/i, '');
     // A month only ("April 2027"): its first day, the detail saying so
