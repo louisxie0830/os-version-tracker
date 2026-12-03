@@ -398,6 +398,24 @@
       bell.click();
       await tick();
       if (panel.hidden || !panel.contains(document.activeElement)) add('notification center', 'opening leaves focus outside the panel');
+      // The visible today list must match the shared batch snapshot exactly, including order.
+      const todayButton = panel.querySelector('[data-notif-view="today"]');
+      const recentButton = panel.querySelector('[data-notif-view="recent"]');
+      const payload = document.querySelector('script[data-notif-items]');
+      if (todayButton && recentButton && payload) {
+        const snapshot = JSON.parse(payload.textContent);
+        const taipeiDate = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const ids = () => [...panel.querySelectorAll('.notif-entry')].map(entry => entry.dataset.id);
+        todayButton.click();
+        await tick();
+        const expected = snapshot.today?.date === taipeiDate ? snapshot.today.items.map(item => item.id) : [];
+        if (JSON.stringify(ids()) !== JSON.stringify(expected)) add('notification center', 'today list differs from the batch snapshot');
+        recentButton.click();
+        await tick();
+        if (JSON.stringify(ids()) !== JSON.stringify(snapshot.items.map(item => item.id))) add('notification center', 'history list differs from its snapshot');
+        todayButton.click();
+        await tick();
+      }
       // All of the open panel on screen (on a narrow screen it once opened mostly off the left edge)
       const box = panel.getBoundingClientRect();
       const width = document.documentElement.clientWidth;

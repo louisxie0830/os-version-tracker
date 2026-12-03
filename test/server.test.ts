@@ -74,8 +74,8 @@ test('health, API and generated feeds', async () => {
     const body = JSON.parse(api.body);
     // The original all-in-one shape is untouched: every field and value as before…
     for (const [key, value] of Object.entries(snapshot)) assert.deepEqual(body[key], JSON.parse(JSON.stringify(value)), `${path}: ${key}`);
-    // …with only the licence information added next to it
-    assert.deepEqual(Object.keys(body).filter(k => !(k in snapshot)), ['license', 'termsUrl', 'attribution']);
+    // …with the shared notification snapshot and licence information added next to it
+    assert.deepEqual(Object.keys(body).filter(k => !(k in snapshot)), ['notifications', 'license', 'termsUrl', 'attribution']);
     assert.ok(body.attribution.some((a: { source: string; credit?: string }) => a.source === 'osShare' && a.credit === 'StatCounter Global Stats'));
   }
 
