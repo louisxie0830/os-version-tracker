@@ -10,6 +10,7 @@ import { safeUrl } from './safe-url.js';
 import { datePrecision } from './deadline-dates.js';
 import { platformClass } from './platform.js';
 import { compareVersions } from './versions.js';
+import { dayOf } from './taipei-date.js';
 import { USER_AGENT, WEBHOOK_TIMEOUT_MS } from './net.js';
 
 export interface TrackedItem {
@@ -503,6 +504,14 @@ ${entries}
  * (api.json is much larger). Newest first by when the item first appeared.
  */
 export function buildNotificationsJson(items: TrackedItem[], cachedAt: string, limit = 40): string {
+  // Count the complete feed before limiting the panel. A date here means first collected in Taiwan,
+  // never the original publication date (or a deadline's future effective date).
+  const newByDay: Record<string, number> = {};
+  for (const item of items) {
+    if (!item.firstSeen || !Number.isFinite(Date.parse(item.firstSeen))) continue;
+    const day = dayOf(item.firstSeen);
+    newByDay[day] = (newByDay[day] ?? 0) + 1;
+  }
   // Newest first by first-seen time; then news by publish date; deadlines (whose date is when they take
   // effect, not when they were announced) last, soonest first
   const rank = (item: TrackedItem) => item.firstSeen ? 2 : item.kind === 'deadline' ? 0 : 1;
@@ -512,5 +521,5 @@ export function buildNotificationsJson(items: TrackedItem[], cachedAt: string, l
     .slice(0, limit)
     // kindLabel and platformClass: how the center shows the item, so the browser keeps no copy of the names
     .map(({ id, kind, platform, title, detail, url, date, datePrecision, firstSeen, author }) => ({ id, kind, kindLabel: KIND_LABEL[kind], platform, platformClass: platformClass(platform), title, detail, url: safeUrl(url) ?? '', date, ...(datePrecision ? { datePrecision } : {}), firstSeen, ...(author ? { author: { name: author.name, url: safeUrl(author.url) } } : {}) }));
-  return JSON.stringify({ cachedAt, items: sorted });
+  return JSON.stringify({ cachedAt, newByDay, total: items.length, items: sorted });
 }

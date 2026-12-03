@@ -15,12 +15,12 @@ if ('serviceWorker' in navigator) {
   syncOnline();
 }
 
-// Data that hasn't been refreshed for a day and a half (scheduled runs late, or builds not publishing): say so
+// The longest scheduled gap is 12 hours. Allow two hours of scheduler/build delay before warning.
 // at the top, so nobody acts on old requirements without knowing
 try {
   const note = document.getElementById('stale-note');
   const updated = Date.parse(note?.dataset.updated ?? '');
-  const STALE_HOURS = 36;
+  const STALE_HOURS = 14;
   const check = (): void => {
     if (!note) return;
     const hours = Math.floor((Date.now() - updated) / 3_600_000);

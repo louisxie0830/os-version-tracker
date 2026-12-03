@@ -188,7 +188,7 @@ export const SOURCE_REGISTER: Record<SourceKey, SourceRecord> = {
   },
   appleRequirements: {
     endpoints: [
-      { url: 'https://developer.apple.com/news/upcoming-requirements/', method: 'HTML 網頁', terms: APPLE_TERMS },
+      { url: 'https://developer.apple.com/support/upcoming-requirements/', method: 'HTML 網頁', terms: APPLE_TERMS },
       { url: 'https://developer.apple.com/help/app-store-connect/release-notes/', method: 'HTML 網頁', terms: APPLE_TERMS },
     ],
     licence: 'Apple 網站使用條款',

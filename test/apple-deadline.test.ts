@@ -65,3 +65,13 @@ test('the SDK minimum inside another post, by month only: picked by what it says
 test('a season or other word in place of a month is no date: the post fails loudly instead of "Spring 1, 2027"', () => {
   assert.throws(() => parseAppleSubmissionFeedItems([{ title: 'x', contentSnippet: 'Starting Spring 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later' }]), /no "Starting <date>"/);
 });
+
+test('SDK minimum accepts updated wording, HTML and line wraps, using the full feed content', () => {
+  const full = '<p>Starting April 2027, apps must meet the following requirements:</p><ul><li>iOS and iPadOS apps must be built with <strong>iOS 27 &amp; iPadOS 27</strong> SDK or later</li><li>tvOS apps will need to be built with tvOS 27\nSDK or later</li></ul>';
+  const result = parseAppleSubmissionFeedItems([{ title: 'Upcoming SDK minimum requirements', contentSnippet: 'Starting April 2027, see requirements.', content: full }])!;
+  assert.equal(result.deadline, 'April 1, 2027');
+  assert.deepEqual(result.requirements, [
+    { platform: 'iOS and iPadOS', sdk: 'iOS 27 & iPadOS 27 SDK or later' },
+    { platform: 'tvOS', sdk: 'tvOS 27 SDK or later' },
+  ]);
+});

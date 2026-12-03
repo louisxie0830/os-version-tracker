@@ -719,6 +719,8 @@ function notifCenter(registry: ReturnType<typeof loadComponents>, items: unknown
     ['button', { 'data-notif-bell': '', 'aria-expanded': 'false' }, [['span', { 'data-notif-badge': '', hidden: '' }]]],
     ['div', { 'data-notif-panel': '', hidden: '' }, [
       ['button', { 'data-notif-mark-read': '' }],
+      ['p', { 'data-notif-summary': '' }],
+      ['p', { 'data-notif-updated': '' }],
       ['ul', { 'data-notif-list': '' }],
     ]],
     ['script', { 'data-notif-items': '' }],
@@ -1072,4 +1074,44 @@ test('a sideways scroller at its edge lets the wheel scroll the page', () => {
   assert.equal(wheel(100), false, 'at the right end: the page scrolls');
   assert.equal(wheel(-100), true, 'back towards the start: the row scrolls');
   assert.equal(row.scrollLeft, 100);
+});
+
+test('notif-center shows Taiwan collection time, publication date, today count and stale snapshot separately', t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-03T00:00:00Z'));
+  const registry = loadComponents();
+  const item = { id: 'a', kind: 'dev-news', platform: 'iOS', title: 'Old post newly collected', date: '2026-11-09', firstSeen: '2026-12-02T16:30:00Z' };
+  const root = notifCenter(registry, [item]);
+  root.querySelector('script')!.textContent = JSON.stringify({ cachedAt: '2026-12-02T15:19:10Z', newByDay: { '2026-12-03': 60 }, items: [item] });
+  connectAll(root);
+  assert.match(root.querySelector('.notif-entry')!.textContent, /首次收錄 2026\/12\/03 00:30/);
+  assert.match(root.querySelector('.notif-entry')!.textContent, /發布 2026\/11\/09/);
+  assert.match(root.querySelector('[data-notif-summary]')!.textContent, /今天首次收錄 60 則/);
+  assert.match(root.querySelector('[data-notif-updated]')!.textContent, /2026\/12\/02 23:19.*今天尚未更新/);
+  click(root.querySelector('[data-notif-mark-read]')!);
+  assert.match(root.querySelector('[data-notif-summary]')!.textContent, /清單未讀 0 則/);
+});
+
+test('notif-center polling refreshes changed content with the same IDs and reports failed checks', async t => {
+  let now = Date.parse('2026-12-03T00:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const item = { id: 'a', kind: 'dev-news', platform: 'iOS', title: 'Original', date: '2026-12-02', firstSeen: '2026-12-02T16:30:00Z' };
+  let failed = true;
+  globalThis.fetch = (async () => failed ? new Response(null, { status: 503 }) : Response.json({ cachedAt: '2026-12-03T00:01:00Z', newByDay: { '2026-12-03': 1 }, items: [{ ...item, title: 'Corrected' }] })) as typeof fetch;
+  const registry = loadComponents();
+  const root = notifCenter(registry, [item]);
+  connectAll(root);
+  const poll = async () => {
+    now += 6 * 60_000;
+    registry.page.advance(5 * 60_000);
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  };
+  await poll();
+  assert.match(root.querySelector('[data-notif-updated]')!.textContent, /通知檢查失敗/);
+  assert.equal(root.querySelector('.notif-title')!.textContent, 'Original');
+  failed = false;
+  await poll();
+  assert.equal(root.querySelector('.notif-title')!.textContent, 'Corrected');
+  assert.doesNotMatch(root.querySelector('[data-notif-updated]')!.textContent, /通知檢查失敗|今天尚未更新/);
 });
