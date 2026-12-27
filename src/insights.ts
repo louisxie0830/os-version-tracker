@@ -594,8 +594,31 @@ export function buildDeadlineTimeline(deadlines: Deadline[], now = new Date()): 
   const upcoming = deadlines.filter(d => effectiveEnd(d) >= today).sort((a, b) => a.date.localeCompare(b.date) || RANK[datePrecision(a)] - RANK[datePrecision(b)]);
   const recent = deadlines.filter(d => effectiveEnd(d) < today && d.date >= yearAgo).sort((a, b) => b.date.localeCompare(a.date));
   // How exact each date is, for API readers (the page reads it from the detail's own note)
-  return [...upcoming, ...recent].map(d => {
+  return nameApart([...upcoming, ...recent].map(d => {
     const precision = datePrecision(d);
     return precision === 'day' ? d : { ...d, datePrecision: precision };
+  }));
+}
+
+/**
+ * Items of one title on one date read as a repeat though they are different changes (two under one policy):
+ * each gets the subject its detail opens with ("Local Network Permission: …"), else its detail's first words.
+ * Whatever source the items came from; the parsers name what they can first, this is the net under them
+ */
+export function nameApart(deadlines: Deadline[]): Deadline[] {
+  const key = (d: Deadline) => `${d.date}|${d.title}`;
+  const count = new Map<string, number>();
+  for (const d of deadlines) count.set(key(d), (count.get(key(d)) ?? 0) + 1);
+  const used = new Set<string>();
+  return deadlines.map(d => {
+    if ((count.get(key(d)) ?? 0) < 2) return d;
+    const detail = d.detail.trim();
+    const subject = /^([^:：。.]{2,60})[:：]\s/.exec(detail)?.[1]
+      ?? (detail.length > 30 ? `${detail.slice(0, 30).replace(/\s+\S*$/, '')}…` : detail);
+    let title = subject ? `${d.title}（${subject}）` : d.title;
+    // Even the subjects alike: numbered, so no two read the same
+    for (let n = 2; used.has(`${d.date}|${title}`); n++) title = `${d.title}（${subject ? `${subject} ` : ''}${n}）`;
+    used.add(`${d.date}|${title}`);
+    return { ...d, title };
   });
 }

@@ -1,4 +1,5 @@
 import { reportDataQuality, reportSourceStatus } from './alerts.js';
+import { checkConsistency } from './consistency.js';
 import { dedupeData, type Removed } from './dedupe.js';
 import { bankFieldGaps, countProblems } from './quality.js';
 import { lastGood, rememberGood, saveLastGood } from './last-good.js';
@@ -115,6 +116,8 @@ const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export interface RefreshDiagnostics {
   errors: Partial<Record<SourceKey, string>>;
   quality: Partial<Record<SourceKey, string[]>>;
+  /** What the consistency checks corrected in this snapshot */
+  fixed?: string[];
   counts: Partial<Record<SourceKey, Record<string, number>>>;
   /** Repeated entries the last step removed, per list (dedupe.ts) */
   duplicates?: Removed[];
@@ -485,6 +488,14 @@ async function refreshSources(deps: RefreshDeps): Promise<AllVersions> {
       deps.lastGood<SecurityReport>('security', now())?.value.financialNotices ?? [], now().toISOString());
     const partial = (security.subsources ?? []).filter(s => s.status !== 'ok').map(s => `${s.label}：${s.error ?? s.status}`);
     if (partial.length) quality.set('security', [...(quality.get('security') ?? []), ...partial]);
+  }
+  // The whole snapshot cross-checked: sources against each other, dates, links, shares (src/consistency.ts)
+  const consistency = checkConsistency({ ios, android, iosToolchain, androidToolchain, xcodeSupport, androidCompat, agpJdk, devNews,
+    appleNews, androidNews, twBanks, security, osShare, iosAdoption, crashes, frameworks, timeline }, now());
+  for (const [source, list] of consistency.problems) quality.set(source, [...(quality.get(source) ?? []), ...list]);
+  if (consistency.fixed.length) {
+    run.fixed = consistency.fixed;
+    console.warn(`[consistency] corrected: ${consistency.fixed.join('；')}`);
   }
   for (const [source, problems] of quality) {
     if (problems.length) run.quality[source] = problems;

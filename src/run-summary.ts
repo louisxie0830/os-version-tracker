@@ -48,6 +48,8 @@ export function buildRunSummary(
     diagnostics.duplicates?.length
       ? `🧹 移除重複資料：${diagnostics.duplicates.map(d => `\`${d.list}\` ${d.count} 筆`).join('、')}`
       : '✅ 沒有重複資料',
+    // What the consistency checks settled by themselves (consistency.ts); what they couldn't is in the table
+    ...(diagnostics.fixed?.length ? ['', `🔧 自動修正：${diagnostics.fixed.join('；')}`] : []),
     '',
   ].join('\n');
 }
