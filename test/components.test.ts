@@ -791,7 +791,7 @@ test('app.js: a part that throws while loading is reported, and the parts after 
   const app = readScript('app.js').toString();
   for (const part of APP_PARTS) {
     const wrapped = app.includes(`// ---- ${part} ----\ntry {\n`);
-    assert.equal(wrapped, !['light-element.js', 'toasts.js', 'safe-link.js', 'security-tools.js'].includes(part), part);
+    assert.equal(wrapped, !['light-element.js', 'toasts.js', 'safe-link.js', 'security-tools.js', 'security-rows.js'].includes(part), part);
   }
 });
 
@@ -842,6 +842,29 @@ test('safe links: the browser\'s check agrees with the server\'s safeUrl on ever
     'not a url', null, undefined, 42, {},
   ];
   for (const raw of cases) assert.equal(safeLinkUrl(raw), safeUrl(raw), JSON.stringify(String(raw)));
+});
+
+test('security rows: the browser builds the same finding cells as the server, for the rows the page leaves out', async () => {
+  const { priorityCells, remediationCells } = await import('../src/render-security-center.ts');
+  const { esc } = await import('../src/render-actions.ts');
+  type Node = string | { tag: string; cls?: string; href?: string; attrs?: Record<string, string>; kids: Node[] };
+  const rows = new Function(`${readPart('safe-link.js')}\n${readPart('security-rows.js')}\nreturn SecurityRows;`)() as { cells: (kind: string, f: unknown, i: number) => Node[][] | null };
+  // The server's attribute order: class, lang, href, then the link's target and rel
+  const html = (n: Node): string => typeof n === 'string' ? esc(n) : `<${n.tag}${n.cls ? ` class="${n.cls}"` : ''}${Object.entries(n.attrs ?? {}).map(([k, v]) => ` ${k}="${esc(v)}"`).join('')}${n.href ? ` href="${esc(n.href)}" target="_blank" rel="noopener noreferrer"` : ''}>${n.kids.map(html).join('')}</${n.tag}>`;
+  const base = { id: 'CVE-2026-1', product: 'WebKit', platform: 'iOS' as const, date: '2026-11-01', url: 'https://support.apple.com/1', exploited: false };
+  const findings = [
+    base,
+    { ...base, id: 'GHSA-x', cve: 'CVE-2026-2', component: 'Kernel <core> & "net"', affected: 'iOS 18 以前', fixed: 'iOS 26.1', action: '更新', severity: 'high', cvss: 8.25, exploited: true },
+    { ...base, id: '漏洞 中文', url: 'javascript:alert(1)', severity: 'critical', cvss: 10 },
+  ];
+  const scores = [undefined, { cve: 'CVE-2026-2', score: 0.12345, percentile: 0.98765, date: '2026-11-02' }, undefined];
+  findings.forEach((f, i) => {
+    const key = `${f.id}|${f.product}|${'fixed' in f ? f.fixed : ''}`;
+    const data = { ...f, key, ...(scores[i] ? { epss: { score: scores[i]!.score, percentile: scores[i]!.percentile, date: scores[i]!.date } } : {}) };
+    assert.deepEqual(rows.cells('remediation', data, i)!.map(c => c.map(html).join('')), remediationCells(f), `remediation ${f.id}`);
+    assert.deepEqual(rows.cells('priority', data, i)!.map(c => c.map(html).join('')), priorityCells(f, i, scores[i]), `priority ${f.id}`);
+  });
+  assert.equal(rows.cells('incidents', findings[0], 0), null, 'other tables are not built in the browser');
 });
 
 test('notif-center: the type label and platform tag come from the data, so the browser keeps no copy of them', async () => {

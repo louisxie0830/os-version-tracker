@@ -48,9 +48,18 @@ async function buildFixtureSite(dir: string): Promise<void> {
   // Exercise the security section's urgent list, Chrome and vendor cards and its own news-list of security posts
   // (with its "show more" cap and every filter), which the snapshot predates
   const today = new Date().toISOString().slice(0, 10);
-  if (data.security) {
+  // The snapshot predates the security report: an empty one, filled in below
+  data.security ??= { apple: [], android: [], exploited: [], advisories: [] };
+  {
     data.security.chrome = [{ version: '158.0.8127.36', url: 'https://chromereleases.googleblog.com/2026/11/e2e.html', published: today, fixes: 204, critical: 6, exploited: ['CVE-2026-130963'] }];
     data.security.vendors = [{ vendor: 'Samsung', title: 'Samsung Security Maintenance Release SMR-NOV-2026', url: 'https://security.samsungmobile.com/securityUpdate.smsb#SMR-NOV-2026', published: today, cves: 82, critical: 20, exploited: [] }];
+    // More findings than the finding tables carry, so the probe builds the rest in the browser
+    data.security.advisories = Array.from({ length: 64 }, (_, i) => ({
+      id: `GHSA-e2e-${String(i).padStart(4, '0')}`, cve: `CVE-2026-${90000 + i}`, summary: `E2E advisory ${i}`, severity: i % 5 ? 'high' : 'critical',
+      published: today, packages: [`e2e-package-${i}`], platform: '跨平台' as const, url: `https://github.com/advisories/GHSA-e2e-${i}`,
+      ranges: [{ package: `e2e-package-${i}`, vulnerable: '< 2.0.0', patched: '2.0.0' }], ecosystems: { [`e2e-package-${i}`]: 'npm' },
+    }));
+    data.security.epss = [{ cve: 'CVE-2026-90003', score: 0.42, percentile: 0.97, date: today }];
   }
   data.devNews.push(...Array.from({ length: 17 }, (_, i) => ({
     id: `${i % 2 ? 'acs' : 'google-security'}:https://example.com/security/${i}`,

@@ -6,7 +6,8 @@
     protected setup(signal: AbortSignal): boolean {
       const dataNode = this.querySelector('[data-security-data]');
       if (!dataNode) return false;
-      const data = JSON.parse(dataNode.textContent ?? '{}') as { advisories: SecurityAdvisory[] };
+      const data = JSON.parse(dataNode.textContent ?? '{}') as { advisories: SecurityAdvisory[]; findings?: SecurityRowFinding[] };
+      const findings = data.findings ?? [];
       const feedback = this.querySelector<HTMLElement>('[data-security-feedback]');
       const say = (message: string) => { if (feedback) feedback.textContent = message; };
       let state = SecurityTools.fresh();
@@ -65,23 +66,49 @@
         }, { signal });
       }
       choose(readFromAddress('security-view') ?? 'overview');
-      // Filter text searches every row, the ones past the cap too; an empty filter goes back to the capped view
-      // (rows marked data-security-extra stay hidden until "顯示全部")
+      // The page carries a finding table's first rows only: the first filter text or "顯示全部" builds the whole
+      // table from the finding data. Rows past the cap stay hidden (data-security-extra) until "顯示全部"
+      const SHOWN = 50;
+      const built = new Set<string>();
+      const complete = (kind: string): HTMLElement | null => {
+        const target = this.querySelector<HTMLElement>(`#security-${kind}`);
+        const body = target?.querySelector('tbody');
+        if (!target || !body || built.has(kind)) return target;
+        built.add(kind);
+        if (!this.querySelector(`[data-security-cap="${kind}"]`)) return target;
+        const labels = [...target.querySelectorAll('thead th')].map(th => th.textContent ?? '');
+        const rows: HTMLTableRowElement[] = [];
+        findings.forEach((f, i) => {
+          const cells = SecurityRows.cells(kind, f, i);
+          if (!cells) return;
+          const tr = SecurityRows.row(cells, labels);
+          if (i >= SHOWN) { tr.hidden = true; tr.setAttribute('data-security-extra', ''); }
+          rows.push(tr);
+        });
+        if (rows.length) { body.replaceChildren(...rows); redraw(); }
+        return target;
+      };
       for (const input of this.querySelectorAll<HTMLInputElement>('[data-security-filter]')) input.addEventListener('input', () => {
-        const target = this.querySelector(`#security-${input.dataset.securityFilter}`);
         const query = input.value.trim().toLowerCase();
+        const target = query ? complete(input.dataset.securityFilter ?? '') : this.querySelector(`#security-${input.dataset.securityFilter}`);
         for (const row of target?.querySelectorAll<HTMLTableRowElement>('tbody tr') ?? []) {
           row.hidden = query ? !(row.textContent ?? '').toLowerCase().includes(query) : row.hasAttribute('data-security-extra');
         }
       }, { signal });
       for (const button of this.querySelectorAll<HTMLButtonElement>('[data-security-show-all]')) button.addEventListener('click', () => {
-        const target = this.querySelector(`#security-${button.dataset.securityShowAll}`);
+        const target = complete(button.dataset.securityShowAll ?? '');
         for (const row of target?.querySelectorAll<HTMLTableRowElement>('tbody tr[data-security-extra]') ?? []) {
           row.removeAttribute('data-security-extra');
           row.hidden = false;
         }
         button.closest('[data-security-cap]')?.remove();
       }, { signal });
+      // The finding choices of the tracking form come from the finding data (over a thousand of them)
+      for (const select of this.querySelectorAll<HTMLSelectElement>('select[data-security-finding-options]')) {
+        if (select.hasAttribute('data-security-filled')) continue;
+        select.setAttribute('data-security-filled', '');
+        select.append(...findings.map(f => Object.assign(document.createElement('option'), { value: f.key, textContent: `${f.id} · ${f.product}` })));
+      }
       const values = (form: HTMLFormElement): Record<string, string> => Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value).trim().slice(0, 1000)]));
       for (const form of this.querySelectorAll<HTMLFormElement>('[data-security-case-form]')) form.addEventListener('submit', event => {
         event.preventDefault();

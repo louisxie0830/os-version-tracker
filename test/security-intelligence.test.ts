@@ -120,7 +120,7 @@ test('security center renders all eight views, old snapshots honestly, and escap
   assert.match(renderSecurityCenter({ ...data, security: null }, ''), /舊版快照未記錄/);
 });
 
-test('the finding tables show the first rows and keep the rest, hidden, for the filter and "顯示全部"', () => {
+test('the finding tables carry only their first rows; the rest come from the page data, which has every finding', () => {
   const data = JSON.parse(readFileSync(new URL('./fixtures/all-versions.json', import.meta.url), 'utf8')) as AllVersions;
   const report = empty();
   const n = SECURITY_TABLE_SHOWN + 7;
@@ -128,11 +128,20 @@ test('the finding tables show the first rows and keep the rest, hidden, for the 
     id: `GHSA-test-${i}`, summary: `Test ${i}`, severity: 'high', platform: 'iOS', published: '2026-11-01', url: `https://github.com/advisories/GHSA-test-${i}`,
     ranges: [{ package: `pkg-${i}`, ecosystem: 'npm', vulnerable: '< 1.0.0', patched: '1.0.0' }],
   })) as unknown as typeof report.advisories;
+  report.epss = [{ cve: 'CVE-2026-0001', score: 0.5, percentile: 0.9, date: '2026-11-02' }];
+  (report.advisories[0] as { cve?: string }).cve = 'CVE-2026-0001';
   const html = renderSecurityCenter({ ...data, security: report }, '');
   const rows = securityFindings(report).length;
   assert.ok(rows > SECURITY_TABLE_SHOWN, `expected more than ${SECURITY_TABLE_SHOWN} findings, got ${rows}`);
-  // Both tables: every row present, all but the first SECURITY_TABLE_SHOWN hidden, and a way to show them
-  assert.equal(html.match(/<tr hidden data-security-extra>/g)?.length, 2 * (rows - SECURITY_TABLE_SHOWN));
+  const body = (id: string) => html.slice(html.indexOf(`<div id="security-${id}">`)).match(/<tbody>([\s\S]*?)<\/tbody>/)![1];
+  for (const id of ['remediation', 'priority']) assert.equal(body(id).match(/<tr>/g)?.length, SECURITY_TABLE_SHOWN, `${id}: only the first rows`);
+  assert.doesNotMatch(html, /data-security-extra/);
   assert.match(html, new RegExp(`data-security-show-all="remediation">顯示全部 ${rows} 筆`));
   assert.match(html, new RegExp(`data-security-show-all="priority">顯示全部 ${rows} 筆`));
+  // The page data has every finding, its EPSS score included, for the rows and the tracking choices
+  const payload = JSON.parse(html.match(/<script type="application\/json" data-security-data>([\s\S]*?)<\/script>/)![1]) as { findings: Array<{ id: string; key: string; epss?: unknown }> };
+  assert.equal(payload.findings.length, rows);
+  assert.deepEqual(payload.findings.find(f => f.id === 'GHSA-test-0')?.epss, { score: 0.5, percentile: 0.9, date: '2026-11-02' });
+  assert.match(html, /<select data-security-finding-options name="subject">/);
+  assert.doesNotMatch(html, /<option value="GHSA-test-/, 'finding choices are added by the browser');
 });

@@ -1,21 +1,22 @@
 import type { AllVersions } from './fetch-all.js';
 import { esc, externalLink } from './render-actions.js';
-import { securityFindings, FISAC_URL, type FinancialNotice, type SecurityFinding } from './security-intelligence.js';
+import { securityFindings, FISAC_URL, type EpssScore, type FinancialNotice, type SecurityFinding } from './security-intelligence.js';
 
 const empty = (message: string) => `<p class="table-note">${message}</p>`;
 const stamp = (value?: string) => value ? esc(value.slice(0, 19).replace('T', ' ')) : '未取得';
 /**
- * The finding tables list every CVE in every advisory (well over a thousand rows): all of them stay in the page
- * for the table filter, but past the first SECURITY_TABLE_SHOWN they start hidden, so the page isn't hundreds
- * of thousands of pixels tall on a phone. "顯示全部" (or any filter text) brings the rest
+ * The finding tables list every CVE in every advisory (well over a thousand rows, megabytes of markup). The page
+ * carries only the first SECURITY_TABLE_SHOWN of each; the browser builds the rest from the page's finding data
+ * (src/browser/security-rows.ts) when a filter or "顯示全部" needs them
  */
 export const SECURITY_TABLE_SHOWN = 50;
-const table = (caption: string, headers: string[], rows: string[][], capped?: string) => {
-  if (!rows.length) return empty('本次沒有可顯示的資料，請查看「來源狀態」；未取得資料不代表沒有風險。');
-  const cap = capped && rows.length > SECURITY_TABLE_SHOWN;
-  const body = rows.map((row, i) => `<tr${cap && i >= SECURITY_TABLE_SHOWN ? ' hidden data-security-extra' : ''}>${row.map((cell, j) => `<td data-label="${esc(headers[j])}">${cell}</td>`).join('')}</tr>`).join('');
+/** `total` is the table's full length when only its first rows are given (the finding tables) */
+const table = (caption: string, headers: string[], rows: string[][], capped?: string, total = rows.length) => {
+  if (!total) return empty('本次沒有可顯示的資料，請查看「來源狀態」；未取得資料不代表沒有風險。');
+  const cap = capped && total > SECURITY_TABLE_SHOWN;
+  const body = rows.slice(0, cap ? SECURITY_TABLE_SHOWN : undefined).map(row => `<tr>${row.map((cell, j) => `<td data-label="${esc(headers[j])}">${cell}</td>`).join('')}</tr>`).join('');
   return `<div class="table-wrap"><table class="compat-table stack-on-mobile security-table"><caption>${esc(caption)}</caption><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>${cap
-    ? `<p class="table-note" data-security-cap="${esc(capped)}">先顯示前 ${SECURITY_TABLE_SHOWN} 筆（共 ${rows.length} 筆，依處理順序）；上方篩選會搜尋全部。<button type="button" class="news-show-more" data-security-show-all="${esc(capped)}">顯示全部 ${rows.length} 筆</button></p>`
+    ? `<p class="table-note" data-security-cap="${esc(capped)}">先顯示前 ${SECURITY_TABLE_SHOWN} 筆（共 ${total} 筆，依處理順序）；上方篩選會搜尋全部。<button type="button" class="news-show-more" data-security-show-all="${esc(capped)}">顯示全部 ${total} 筆</button></p>`
     : ''}`;
 };
 const field = (label: string, name: string, type = 'text', extra = '') => `<label>${esc(label)}<input name="${name}" type="${type}" ${extra}></label>`;
@@ -39,11 +40,32 @@ function financialTable(items: FinancialNotice[], phishing: boolean): string {
   ]));
 }
 
-function trackingForm(findings: SecurityFinding[], notices: FinancialNotice[]): string {
+/** The finding rows, built in the browser as well (src/browser/security-rows.ts): keep both the same */
+export function remediationCells(f: SecurityFinding): string[] {
+  return [
+    `${externalLink(f.url, esc(f.id))}<div>${esc(f.product)}</div><div class="tl-source">${esc(f.component ?? f.platform)} · ${esc(f.date)}</div>`,
+    esc(f.affected ?? '官方資料尚未取得或未明列，待確認'),
+    `${esc(f.fixed ?? '尚未取得修補版本，請查看原廠公告')}<div class="tl-source">${esc(f.action ?? '暫時緩解措施尚未取得，請以原始公告為準')}</div>`,
+    f.exploited ? '<span class="status status-urgent">已有利用紀錄／原廠警示</span>' : '目前收錄資料未標示；不代表未遭利用',
+  ];
+}
+export function priorityCells(f: SecurityFinding, i: number, score?: EpssScore): string[] {
+  return [`${i + 1}${f.exploited ? '<div class="status status-urgent">先核對已遭利用項目</div>' : ''}`,
+    `${externalLink(f.url, esc(f.id))}<div>${esc(f.product)}</div>`,
+    `${esc(f.severity ?? '未提供分級')}${f.cvss !== undefined ? ` · ${f.cvss.toFixed(1)}/10` : ' · CVSS 未提供'}`,
+    score ? `${(score.score * 100).toFixed(2)}%<div class="tl-source">百分位 ${(score.percentile * 100).toFixed(1)} · ${esc(score.date)}</div>` : '未取得評分',
+    rowState(findingKey(f))];
+}
+
+/**
+ * `findings` names the finding options the browser adds from the page data (there are over a thousand); the
+ * notices are few and listed here
+ */
+function trackingForm(findings: boolean, notices: FinancialNotice[]): string {
   return `<details class="security-details"><summary>新增處理紀錄／追蹤舊項目</summary>
     <p class="table-note">這是保存在此瀏覽器的個人紀錄，不會改寫官方公告。結案、恢復及不適用等判斷請附證據。</p>
     <form data-security-case-form class="security-form">
-      ${select('追蹤項目', 'subject', [['manual', '自行新增事件或漏洞'], ...notices.map(n => [n.id, n.title] as [string, string]), ...findings.map(f => [findingKey(f), `${f.id} · ${f.product}`] as [string, string])])}
+      ${select('追蹤項目', 'subject', [['manual', '自行新增事件或漏洞'], ...notices.map(n => [n.id, n.title] as [string, string])]).replace('<select ', findings ? '<select data-security-finding-options ' : '<select ')}
       ${field('自行新增時的標題', 'title', 'text', 'maxlength="300"')}
       ${field('涉及銀行／產品（選填）', 'bank', 'text', 'maxlength="300"')}
       ${field('受影響服務（選填）', 'service', 'text', 'maxlength="300"')}
@@ -63,20 +85,10 @@ export function renderSecurityCenter(data: AllVersions, existing: string): strin
   const scores = new Map((report?.epss ?? []).map(s => [s.cve, s]));
   const notices = report?.financialNotices ?? [];
   const latestPatch = report?.android.flatMap(b => b.patchLevels).sort().at(-1);
-  const remediation = table('漏洞與原廠修補對照', ['漏洞／產品', '原廠適用資訊／受影響範圍', '原廠修補與措施', '利用狀態'], findings.map(f => [
-    `${externalLink(f.url, esc(f.id))}<div>${esc(f.product)}</div><div class="tl-source">${esc(f.component ?? f.platform)} · ${esc(f.date)}</div>`,
-    esc(f.affected ?? '官方資料尚未取得或未明列，待確認'),
-    `${esc(f.fixed ?? '尚未取得修補版本，請查看原廠公告')}<div class="tl-source">${esc(f.action ?? '暫時緩解措施尚未取得，請以原始公告為準')}</div>`,
-    f.exploited ? '<span class="status status-urgent">已有利用紀錄／原廠警示</span>' : '目前收錄資料未標示；不代表未遭利用',
-  ]), 'remediation');
-  const priority = table('漏洞評估順序（尚未比對你的環境）', ['評估順序', '漏洞／產品', '嚴重度／CVSS', 'EPSS', '適用性與處理'], findings.map((f, i) => {
-    const score = scores.get(f.cve ?? '');
-    return [`${i + 1}${f.exploited ? '<div class="status status-urgent">先核對已遭利用項目</div>' : ''}`,
-      `${externalLink(f.url, esc(f.id))}<div>${esc(f.product)}</div>`,
-      `${esc(f.severity ?? '未提供分級')}${f.cvss !== undefined ? ` · ${f.cvss.toFixed(1)}/10` : ' · CVSS 未提供'}`,
-      score ? `${(score.score * 100).toFixed(2)}%<div class="tl-source">百分位 ${(score.percentile * 100).toFixed(1)} · ${esc(score.date)}</div>` : '未取得評分',
-      rowState(findingKey(f))];
-  }), 'priority');
+  const shown = findings.slice(0, SECURITY_TABLE_SHOWN);
+  const remediation = table('漏洞與原廠修補對照', ['漏洞／產品', '原廠適用資訊／受影響範圍', '原廠修補與措施', '利用狀態'], shown.map(remediationCells), 'remediation', findings.length);
+  const priority = table('漏洞評估順序（尚未比對你的環境）', ['評估順序', '漏洞／產品', '嚴重度／CVSS', 'EPSS', '適用性與處理'],
+    shown.map((f, i) => priorityCells(f, i, scores.get(f.cve ?? ''))), 'priority', findings.length);
   const statusLabels = { ok: '取得資料', partial: '部分資料未取得', failed: '抓取失敗' };
   const sourceRows = [...(report?.subsources ?? []), ...(report?.newsSources ?? [])].map(s => [externalLink(s.url, esc(s.label)),
     `<span class="status status-${s.status === 'ok' ? 'ok' : 'urgent'}">${statusLabels[s.status]}</span> · ${s.count} 筆`,
@@ -88,9 +100,9 @@ export function renderSecurityCenter(data: AllVersions, existing: string): strin
   const sources = table('各資安來源完整性', ['來源', '狀態／筆數', '本次檢查（UTC）', '最後完整成功（UTC）', '說明'], sourceRows);
   const tabs: Array<[string, string, string]> = [
     ['overview', '漏洞與修補', `${existing}<h3>漏洞與原廠修補對照</h3><p class="table-note">保留各產品與版本分支的修補資訊。Safari 修補不直接視為 iOS 修補；沒有明確版本時顯示待確認。</p>${filter('remediation')}<div id="security-remediation">${remediation}</div>`],
-    ['incidents', '金融事件', `<h3>金融資安事件與裁罰時間軸</h3><p class="table-note">依主管機關公開公告排列；公告、事件發生及服務恢復是不同時間。商店下架原因未公布時，不能據此判定遭駭。</p>${filter('incidents')}<div id="security-incidents">${financialTable(notices.filter(n => n.kind !== 'phishing'), false)}</div>${trackingForm([], notices)}`],
+    ['incidents', '金融事件', `<h3>金融資安事件與裁罰時間軸</h3><p class="table-note">依主管機關公開公告排列；公告、事件發生及服務恢復是不同時間。商店下架原因未公布時，不能據此判定遭駭。</p>${filter('incidents')}<div id="security-incidents">${financialTable(notices.filter(n => n.kind !== 'phishing'), false)}</div>${trackingForm(false, notices)}`],
     ['phishing', '偽冒通報', `<h3>偽冒銀行網站與假 App 通報</h3><p class="table-note">只顯示官方通報的線索及來源狀態；可疑網址以 hxxp、[.] 呈現，不提供直接開啟。收錄範圍為 F-ISAC 最新公開清單，完整內容請見 ${externalLink(FISAC_URL, 'F-ISAC')}。</p>${filter('phishing')}<div id="security-phishing">${financialTable(notices.filter(n => n.kind === 'phishing'), true)}</div><h4>已收錄銀行的官方商店識別</h4>${table('官方商店連結對照', ['銀行／App', 'App Store ID／連結', 'Google Play 套件／連結'], data.twBanks.map(b => [esc(`${b.bank}／${b.app}`), b.ios ? `${esc(storeIdentity(b.ios.url))}<br>${externalLink(b.ios.url, '官方商店頁')}` : '未取得', b.android ? `${esc(storeIdentity(b.android.url))}<br>${externalLink(b.android.url, '官方商店頁')}` : '未取得']))}`],
-    ['priority', '優先處理', `<h3>漏洞處理優先順序</h3><p class="table-note">本站先排已有利用紀錄的項目，再依嚴重度、EPSS 與公告時間排列；這是評估順序，不是銀行安全評分。EPSS 是未來 30 天漏洞遭利用的機率估計，不是你或某家銀行被駭的機率。缺評分不當作 0 分。</p>${filter('priority')}<div id="security-priority">${priority}</div>${trackingForm(findings, [])}`],
+    ['priority', '優先處理', `<h3>漏洞處理優先順序</h3><p class="table-note">本站先排已有利用紀錄的項目，再依嚴重度、EPSS 與公告時間排列；這是評估順序，不是銀行安全評分。EPSS 是未來 30 天漏洞遭利用的機率估計，不是你或某家銀行被駭的機率。缺評分不當作 0 分。</p>${filter('priority')}<div id="security-priority">${priority}</div>${trackingForm(true, [])}`],
     ['android', 'Android 修補', `<h3>Android 元件修補對照</h3><p class="table-note">系統安全修補日期、Google Play 系統更新與核心版本分開記錄。達到公告日期只代表此項對照，不能證明整機沒有漏洞。</p>
       <form data-security-patch-form class="security-form">
         ${field('裝置系統安全修補日期', 'system', 'date', 'required')}
@@ -119,7 +131,10 @@ export function renderSecurityCenter(data: AllVersions, existing: string): strin
       </form><div data-security-verification-list></div>`],
     ['sources', '來源狀態', `<h3>來源完整性與資料時效</h3><p class="table-note">分開標示成功、部分失敗與沿用資料。這裡的最後成功時間指完整來源；每筆 EPSS 評分另外保留資料日期。舊版快照未記錄子來源狀態時，不推定成功。已遭利用的歷史漏洞保留在修補對照，不因超過 180 天就視為已處理。</p>${sources}`],
   ];
-  const payload = { advisories: report?.advisories ?? [], findings: findings.map(f => ({ ...f, key: findingKey(f) })), notices: notices.map(n => ({ id: n.id, title: n.title, url: n.url })) };
+  const payload = { advisories: report?.advisories ?? [], findings: findings.map(f => {
+    const score = scores.get(f.cve ?? '');
+    return { ...f, key: findingKey(f), ...(score ? { epss: { score: score.score, percentile: score.percentile, date: score.date } } : {}) };
+  }), notices: notices.map(n => ({ id: n.id, title: n.title, url: n.url })) };
   return `<security-center><div class="security-tabs" role="tablist" aria-label="資安檢視">${tabs.map(([id, name], i) => `<button type="button" role="tab" id="security-tab-${id}" aria-controls="security-panel-${id}" aria-selected="${i === 0}" data-security-tab="${id}">${name}</button>`).join('')}</div>
     <p class="table-note">公開資料隨網站更新；個人追蹤、裝置與驗證紀錄保存在此瀏覽器，可匯出備份。</p>
     <div class="security-actions"><button type="button" class="btn" data-security-export>匯出個人紀錄</button><label class="security-file">匯入個人紀錄<input type="file" accept=".json,application/json" data-security-import></label></div>

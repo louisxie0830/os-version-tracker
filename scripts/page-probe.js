@@ -523,6 +523,27 @@
       for (const [name, value] of Object.entries({subject:'manual',title:'E2E incident',bank:'E2E bank',service:'E2E mobile service',occurredAt:'2026-11-20T09:30',recoveredAt:'2026-11-20T12:00',evidence:'E2E official notice'})) caseForm.elements.namedItem(name).value=value;
       caseForm.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); await tick();
       if (!center.querySelector('[data-security-case-list]').textContent.includes('E2E mobile service') || !JSON.parse(localStorage.getItem(storageKey)).cases.some(c => c.recoveredAt === '2026-11-20T12:00')) add('security incident','structured event and recovery evidence was not retained');
+      // The finding tables carry their first rows; filtering and "顯示全部" build the rest from the page data
+      const findings = JSON.parse(center.querySelector('[data-security-data]').textContent).findings;
+      const subjects = center.querySelector('select[data-security-finding-options]');
+      if (subjects && subjects.querySelectorAll(`option[value]:not([value="manual"])`).length !== findings.length) add('security rows', `tracking choices: ${subjects.options.length - 1} of ${findings.length} findings`);
+      for (const kind of ['remediation', 'priority']) {
+        const table = center.querySelector(`#security-${kind}`);
+        const shownRows = () => [...table.querySelectorAll('tbody tr')].filter(r => !r.hidden);
+        const button = center.querySelector(`[data-security-show-all="${kind}"]`);
+        if (!button) continue;
+        open(kind === 'remediation' ? 'overview' : 'priority');
+        const filter = center.querySelector(`[data-security-filter="${kind}"]`);
+        const last = findings.at(-1);
+        filter.value = last.id; filter.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!shownRows().some(r => r.textContent.includes(last.id))) add('security rows', `${kind}: filter did not find a row past the first ones (${last.id})`);
+        filter.value = ''; filter.dispatchEvent(new Event('input', { bubbles: true }));
+        if (shownRows().length !== 50) add('security rows', `${kind}: cleared filter shows ${shownRows().length} rows, expected 50`);
+        button.click();
+        if (shownRows().length !== findings.length) add('security rows', `${kind}: show all shows ${shownRows().length} of ${findings.length}`);
+        if (shownRows().some(r => r.getAttribute('role') !== 'row' || [...r.cells].some(c => c.getAttribute('role') !== 'cell' || !c.dataset.label))) add('security rows', `${kind}: a built row lacks its roles or labels`);
+        overflow(` (security ${kind}, all rows)`);
+      }
       open('overview');
     } finally {
       Blob.prototype.text = blobText;
