@@ -265,7 +265,7 @@
   - HTML 網頁 `https://www.ey.gov.tw/Page/B31C61707D4FEEEF?Cate=金融監督管理委員會&ED=&PS=15&SD=&T=&page=1`（條款：<https://www.ey.gov.tw/Page/2EADDBFEDDB6357E>）
   - HTML 網頁 `https://www.banking.gov.tw/ch/home.jsp?id=540&parentpath=0,524,539`（條款：<https://www.fsc.gov.tw/ch/main.jsp?websitelink=artsublink.jsp&dataserno=201604250004>）
   - HTML 網頁 `https://www.banking.gov.tw/ch/home.jsp?id=550&parentpath=0,524,547`（條款：<https://www.fsc.gov.tw/ch/main.jsp?websitelink=artsublink.jsp&dataserno=201604250004>）
-- 說明：只取標題、日期與連結，標題維持原文。金管會或銀行局 RSS 無法使用時，另查行政院部會新聞或銀行局公告清單。台灣金融資安只用主管機關的第一手公告，不轉載新聞媒體：金管會與銀行局新聞稿只取符合金融資安關鍵字（盜轉、防詐、銀行遭駭等）的標題，銀行局裁罰只取與資安、個資相關的處分；TWCERT/CC 漏洞公告只取與行動 App、金融相關的標題並保留 60 天；TWCERT/CC 條款要求引用前洽詢，風險列為中
+- 說明：只取標題、日期與連結，標題維持原文。金管會或銀行局 RSS 無法使用時，另查銀行局公告清單及行政院部會新聞前 3 頁。行政院僅收錄部分金管會公告，不能涵蓋銀行局所有處分。台灣金融資安只用主管機關的第一手公告，不轉載新聞媒體：金管會與銀行局新聞稿只取符合金融資安關鍵字（盜轉、防詐、銀行遭駭等）的標題，銀行局裁罰只取與資安、個資相關的處分；TWCERT/CC 漏洞公告只取與行動 App、金融相關的標題並保留 60 天；TWCERT/CC 條款要求引用前洽詢，風險列為中
 
 ### `cordova`：npm registry · Apache Cordova RELEASENOTES.md
 

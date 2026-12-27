@@ -306,7 +306,37 @@ test('RSS and backup unavailable stay failed, while successful empty matches use
   });
   const items = await fetchDevNews([source('fsc'), source('banking-penalty')], undefined, undefined, new Date('2026-12-24'));
   assert.deepEqual(items, []);
-  assert.equal(urls.length, 3);
+  assert.equal(urls.length, 4);
+  assert.equal(urls.filter(u => u.includes('ey.gov.tw')).length, 1);
   assert.equal(lastSecurityNewsStates().find(s => s.id === 'news:fsc')?.status, 'ok');
   assert.equal(lastSecurityNewsStates().find(s => s.id === 'news:banking-penalty')?.status, 'failed');
+});
+
+test('Banking Bureau outage: consult the FSC newsroom once, distinguish bank actions and preserve true attribution', async t => {
+  const { lastSecurityNewsStates } = await import('../src/fetchers/dev-news.ts');
+  const { resetLastGood } = await import('../src/last-good.ts');
+  resetLastGood();
+  t.after(resetLastGood);
+  const requests: string[] = [];
+  const article = (i: number, title: string) => `<a href="https://www.fsc.gov.tw/ch/home.jsp?id=96&amp;dtable=News&amp;dataserno=20261221000${i}">${title} 金融監督管理委員會 115-12-21</a>`;
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'www.ey.gov.tw') return new Response('Forbidden', { status: 403 });
+    const page = url.searchParams.get('page')!;
+    requests.push(page);
+    if (page === '1') return new Response('共 9 頁' + article(1, '金管會證券期貨局每日新聞'));
+    if (page === '2') return new Response(article(2, '行動銀行防詐公告') + article(3, '銀行客戶資料保護缺失之行政處分') +
+      article(4, '保險公司個資裁罰') + article(5, '某銀行普通授信之行政處分'));
+    return new Response('temporarily unavailable', { status: 500 });
+  });
+  const items = await fetchDevNews(['fsc', 'banking-news', 'banking-penalty'].map(source), undefined, undefined, new Date('2026-12-26'));
+  assert.deepEqual(requests, ['1', '2', '3']);
+  assert.equal(items.filter(i => i.title === '行動銀行防詐公告').length, 1);
+  assert.ok(items.some(i => i.title.includes('客戶資料') && i.source === '金管會銀行裁罰（行政院部會新聞）'));
+  assert.equal(items.length, 2);
+  for (const state of lastSecurityNewsStates().filter(x => x.id.startsWith('news:banking-'))) {
+    assert.equal(state.status, 'partial');
+    assert.equal(state.count, 1);
+    assert.match(state.error!, /非銀行局完整清單/);
+  }
 });

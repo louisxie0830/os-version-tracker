@@ -42,3 +42,30 @@ export function regulatorItems(id: string, html: string) {
   if (!items.length) throw new Error('No dated notices in the official index');
   return items;
 }
+
+type Listing = ReturnType<typeof regulatorItems>;
+
+/** The Executive Yuan republishes FSC announcements. It is not the Bureau's complete case register. */
+export async function executiveNotices(read: (url: string) => Promise<string>) {
+  const base = REGULATOR_INDEXES.fsc;
+  const first = await read(base);
+  const rows = regulatorItems('fsc', first);
+  const pages = Math.min(3, Number(cleanText(first).match(/共\s*(\d+)\s*頁/)?.[1] ?? 1));
+  for (let i = 2; i <= pages; i++) {
+    try {
+      const html = await read(base.replace(/page=1$/, 'page=' + i));
+      rows.push(...regulatorItems('fsc', html));
+    } catch (error) {
+      console.warn(`[dev news] Executive Yuan page ${i} unavailable: ${(error as Error).message}`);
+    }
+  }
+  return [...new Map(rows.map(r => [r.link, r])).values()];
+}
+
+export function bankingNotices(rows: Listing, penalties: boolean): Listing {
+  return rows.filter(({ title }) => {
+    const bank = /銀行|信用合作社|電子支付|金融卡|信用卡|網銀|行動支付|存款帳戶|帳戶安全|盜轉/.test(title);
+    const decision = /行政處分|裁罰|核處|罰鍰|處以罰款|予以糾正/.test(title);
+    return bank && penalties === decision;
+  });
+}

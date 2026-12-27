@@ -1,7 +1,7 @@
 import { safeUrl } from '../safe-url.js';
 import { settleSources } from './settle.js';
 import { fetchFeed } from './feed.js';
-import { REGULATOR_INDEXES, regulatorItems } from './regulator-list.js';
+import { REGULATOR_INDEXES, regulatorItems, executiveNotices, bankingNotices } from './regulator-list.js';
 import { fetchJson, fetchText, githubHeaders, SLOW_NETWORK_TIMEOUT_MS } from '../net.js';
 import { feedDay } from '../taipei-date.js';
 import { forgetOtherNews, rememberNews } from '../history.js';
@@ -278,6 +278,10 @@ export async function fetchDevNews(
   const statuses: SecuritySourceState[] = [];
   // Keep each regulator independent: a successful blog must not erase yesterday's notices on a 403.
   const fallback = new Map<string, DevNewsItem[]>();
+  // Share the same limited set of official announcements across the three subscriptions in this refresh.
+  const readIndex = (url: string) => fetchText(url, {}, SLOW_NETWORK_TIMEOUT_MS);
+  let executive: ReturnType<typeof executiveNotices> | undefined;
+  const announcements = () => executive ??= executiveNotices(readIndex);
   securityNewsStates = statuses;
   const { values } = await settleSources('dev news', sources.map(s => [s.name, async () => {
     const key = `security-news:${s.id}`;
@@ -295,14 +299,32 @@ export async function fetchDevNews(
       const index = REGULATOR_INDEXES[s.id];
       if (index && fetcher === fetchSource) {
         try {
-          const html = await fetchText(index, {}, SLOW_NETWORK_TIMEOUT_MS);
-          const recent = parseSourceItems(s, regulatorItems(s.id, html));
+          let url = index;
+          let via = s.id === 'fsc' ? '行政院部會新聞' : '銀行局公告清單';
+          let channel = s;
+          let rows: ReturnType<typeof regulatorItems>;
+          if (s.id === 'fsc') {
+            rows = await announcements();
+          } else {
+            try {
+              rows = regulatorItems(s.id, await readIndex(index));
+            } catch (indexError) {
+              // Use only actual bank announcements or administrative actions, never relabel ordinary FSC news.
+              const penalties = s.id === 'banking-penalty';
+              rows = bankingNotices(await announcements(), penalties);
+              if (!rows.length) throw indexError;
+              url = REGULATOR_INDEXES.fsc;
+              const topic = penalties ? '銀行裁罰' : '銀行相關新聞';
+              channel = { ...s, name: `金管會${topic}（行政院部會新聞）` };
+              via = `行政院轉載的金管會${topic}（${rows.length} 筆，非銀行局完整清單）`;
+            }
+          }
+          const recent = parseSourceItems(channel, rows);
           // A short index must not evict older matching items or reset the RSS cache's seven-day clock.
           const saved = previous?.value.items;
           const items = [...recent, ...(Array.isArray(saved) ? saved : [])];
-          const via = s.id === 'fsc' ? '行政院部會新聞' : '銀行局公告清單';
           const reason = String((error as Error).message).slice(0, 160);
-          statuses.push({ id: `news:${s.id}`, label: s.name, url: index, status: 'partial', checkedAt: now.toISOString(),
+          statuses.push({ id: `news:${s.id}`, label: s.name, url, status: 'partial', checkedAt: now.toISOString(),
             lastSuccessAt: previous?.fetchedAt, count: recent.length, error: `RSS ${reason}，改查${via}，僅涵蓋近期公告` });
           console.warn(`[dev news] ${s.name} RSS ${reason}; ${via}: ${recent.length} matching notices`);
           return { source: s, items };
