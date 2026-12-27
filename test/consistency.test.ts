@@ -227,3 +227,31 @@ test('the current iOS missing from Apple\'s security list after a few days is re
   data.ios[0].releaseDate = '2026-12-15';
   assert.match(checkConsistency(data, NOW).problems.get('security')![0], /iOS 27\.3\.1 發布 12 天了，Apple 安全性更新清單還沒有它/);
 });
+
+test('Xcode\'s macOS and Swift against Apple\'s support table: macOS settled, a different Swift line reported', () => {
+  const data = clean();
+  data.xcodeSupport = [{ xcode: '27.3', iosSdk: '27.3', macOS: 'macOS Tahoe 26.6 or later', swift: '6.4' }] as never;
+  Object.assign(data.iosToolchain!.xcodeStable!, { requiresMacOS: '26.6', swift: '6.4.4' });
+  assert.deepEqual([...checkConsistency(data, NOW).problems], []);
+  data.iosToolchain!.xcodeStable!.requiresMacOS = '26.5';
+  data.iosToolchain!.xcodeStable!.swift = '6.3.2';
+  const { problems, fixed } = checkConsistency(data, NOW);
+  assert.equal(data.iosToolchain!.xcodeStable!.requiresMacOS, '26.6');
+  assert.match(fixed[0], /最低 macOS 26\.5 與 Apple 支援表的 26\.6 不同/);
+  assert.match(problems.get('iosToolchain')![0], /Swift 6\.3\.2 和 Apple 支援表的 6\.4 不同/);
+});
+
+test('the stable AGP\'s requirements: two Google pages agree, and the newest Gradle and Build Tools meet them', () => {
+  const data = clean();
+  data.agpJdk = [{ agp: '9.5', jdk: '17', minGradle: '9.6.0', minBuildTools: '36.0.0' }] as never;
+  data.androidCompat = { agpGradle: [{ agp: '9.5', minGradle: '9.6.0' }] } as never;
+  Object.assign(data.androidToolchain!, { gradle: { name: 'Gradle', version: '9.9.4', url: 'https://x' }, buildTools: { name: 'Build Tools', version: '37.0.0', url: 'https://x' } });
+  assert.deepEqual([...checkConsistency(data, NOW).problems], []);
+  data.androidCompat!.agpGradle![0].minGradle = '9.7';
+  data.androidToolchain!.gradle!.version = '9.5.1';
+  data.androidToolchain!.buildTools!.version = '35.0.0';
+  const p = checkConsistency(data, NOW).problems;
+  assert.match(p.get('agpJdk')![0], /版本說明寫 9\.6\.0，相容性表寫 9\.7/);
+  assert.ok(p.get('androidToolchain')!.some(m => /最新 Gradle 9\.5\.1 比 AGP 9\.5 要求的 9\.6\.0 還舊/.test(m)));
+  assert.ok(p.get('androidToolchain')!.some(m => /Build Tools 35\.0\.0/.test(m)));
+});

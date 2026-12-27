@@ -99,6 +99,30 @@ export function checkConsistency(data: ConsistencyInput, now = new Date()): Cons
     const newest = released('Xcode').map(r => r.version).sort((a, b) => compareVersions(b, a))[0];
     if (newest && compareVersions(newest, xcode.version) > 0) add('iosToolchain', `開發者發布已有 Xcode ${newest}，工具版本仍是 ${xcode.version}`);
   }
+  // Xcode's other numbers (third party) against Apple's own support table for the same version
+  const row = xcode && data.xcodeSupport.find(x => x.xcode === xcode.version);
+  if (xcode && row) {
+    const macOS = /(\d+(?:\.\d+)?)/.exec(row.macOS ?? '')?.[1];
+    if (macOS && xcode.requiresMacOS && xcode.requiresMacOS !== macOS) {
+      fixed.push(`Xcode ${xcode.version}：最低 macOS ${xcode.requiresMacOS} 與 Apple 支援表的 ${macOS} 不同，已改用 Apple 支援表`);
+      xcode.requiresMacOS = macOS;
+    }
+    const line = (v: string) => v.split('.').slice(0, 2).join('.');
+    if (row.swift && xcode.swift && line(row.swift) !== line(xcode.swift)) add('iosToolchain', `Xcode ${xcode.version} 的 Swift ${xcode.swift} 和 Apple 支援表的 ${row.swift} 不同`);
+  }
+  // The stable AGP's requirements, as two Google pages state them, and against the newest Gradle and Build Tools
+  const agpLine = data.androidToolchain?.agpStable?.version.split('.').slice(0, 2).join('.');
+  const jdkRow = agpLine ? data.agpJdk.find(r => r.agp === agpLine) : undefined;
+  const gradleRow = agpLine ? data.androidCompat?.agpGradle?.find(r => r.agp === agpLine) : undefined;
+  if (jdkRow?.minGradle && gradleRow?.minGradle && compareVersions(jdkRow.minGradle, gradleRow.minGradle) !== 0) {
+    add('agpJdk', `AGP ${agpLine} 的最低 Gradle：版本說明寫 ${jdkRow.minGradle}，相容性表寫 ${gradleRow.minGradle}`);
+  }
+  const minGradle = jdkRow?.minGradle ?? gradleRow?.minGradle;
+  const gradle = data.androidToolchain?.gradle?.version;
+  if (minGradle && gradle && compareVersions(gradle, minGradle) < 0) add('androidToolchain', `最新 Gradle ${gradle} 比 AGP ${agpLine} 要求的 ${minGradle} 還舊`);
+  const buildTools = data.androidToolchain?.buildTools?.version;
+  if (jdkRow?.minBuildTools && buildTools && compareVersions(buildTools, jdkRow.minBuildTools) < 0) add('androidToolchain', `最新 Build Tools ${buildTools} 比 AGP ${agpLine} 要求的 ${jdkRow.minBuildTools} 還舊`);
+
   // Android Studio: the newest stable release the Android Studio blog announced ("Rabbit 3 Patch 1 now available")
   const studio = data.androidToolchain?.studioStable;
   const announced = (data.devNews ?? []).filter(n => n.source === 'Android Studio' && ISO_DAY.test(n.date))
