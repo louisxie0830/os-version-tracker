@@ -97,8 +97,9 @@ try {
   }
 } catch {}
 
-// The project checker was removed; drop the inputs it remembered
-try { localStorage.removeItem('project-config'); } catch {}
+// Removed features: the project checker's inputs, and the security section's personal records (case tracking,
+// patch comparisons, verification records), which nothing reads any more
+try { localStorage.removeItem('project-config'); localStorage.removeItem('osvt-security-workspace-v1'); } catch {}
 
 // A box that scrolls sideways (a wide table on a narrow screen) can be reached and scrolled with the keyboard:
 // it becomes a named, focusable region while it actually overflows, and stops being one when it doesn't.

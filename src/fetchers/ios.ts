@@ -61,7 +61,7 @@ export interface PMVResponse {
  * The newest iOS that iPhones in general get, from Apple's software update catalog. A build for one new model
  * only (iOS 27.1 for the iPhone Duo while every other iPhone is on 27.0.1) is not the current release: only
  * builds for at least half as many iPhones as the widest one count. Falls back to all assets when none list an
- * iPhone. Of several builds of that version, the one for the most iPhones.
+ * iPhone. Of several builds of one version, the release feed settles which one (consistency.ts).
  */
 export function parseAppleAssetCatalog(data: PMVResponse): OSVersionInfo {
   const assets = data.PublicAssetSets?.iOS ?? data.AssetSets?.iOS;
@@ -74,9 +74,7 @@ export function parseAppleAssetCatalog(data: PMVResponse): OSVersionInfo {
   // told (the highest version may be one model's), so the release feed answers instead
   if (widest === 0) throw new Error('No iPhone devices listed in the ASLS response');
   const candidates = assets.filter(a => iphones(a) > 0 && iphones(a) * 2 >= widest);
-  // One version can come in several builds, a separate one for a few models (27.3.1 as 24C101 for most iPhones
-  // and 24C6101 for some): of the newest version, the build the most iPhones get
-  const latest = [...candidates].sort((a, b) => compareVersions(b.ProductVersion, a.ProductVersion) || iphones(b) - iphones(a))[0];
+  const latest = [...candidates].sort((a, b) => compareVersions(b.ProductVersion, a.ProductVersion))[0];
   if (typeof latest.ProductVersion !== 'string' || !/^\d+(?:\.\d+){0,2}$/.test(latest.ProductVersion)) {
     throw new Error(`ASLS ProductVersion "${latest.ProductVersion}" doesn't look like a version`);
   }
