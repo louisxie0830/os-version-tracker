@@ -59,9 +59,75 @@ export function renderNow(data: AllVersions): string {
   </section>`;
 }
 
+type BankChange = AllVersions['bankChanges'][number];
+
+/** The tracked id of a store release (changes.ts builds it the same way), to find a feed item's structured change */
+const releaseId = (c: BankChange) => `bank:${c.key}:release:${c.platform}:${c.to}:${c.date}`;
+
+/** Monday of the week a date (YYYY-MM-DD…) falls in, as YYYY-MM-DD */
+export function weekOf(date: string): string {
+  const day = new Date(`${date.slice(0, 10)}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
+  return day.toISOString().slice(0, 10);
+}
+
+const md = (date: string) => date.slice(5, 10).replace('-', '/');
+
+/**
+ * A week of bank app store releases as one feed row: each app once, its iOS and Android versions side by side
+ * (the earliest version of the week to the latest), opened for the details. A version per release made the
+ * feed mostly bank updates; minimum OS changes are rarer and matter more, so they stay rows of their own
+ */
+function bankWeekRow(week: string, items: TrackedItem[], changes: Map<string, BankChange>, index: number): string {
+  const apps = new Map<string, { name: string; bank: string; platforms: Map<string, { from?: string; to: string; url: string; date: string }> }>();
+  const loose: TrackedItem[] = [];
+  for (const item of [...items].sort((a, b) => shownDate(a).localeCompare(shownDate(b)))) {
+    const c = changes.get(item.id);
+    if (!c) { loose.push(item); continue; }
+    const app = apps.get(`${c.bank}|${c.app}`) ?? { name: c.app, bank: c.bank, platforms: new Map() };
+    apps.set(`${c.bank}|${c.app}`, app);
+    const seen = app.platforms.get(c.platform);
+    app.platforms.set(c.platform, { from: seen ? seen.from : c.from, to: c.to, url: c.url, date: c.date });
+  }
+  const platforms = FEED_PLATFORMS.filter(p => items.some(i => i.platform === p));
+  const dates = items.map(shownDate).sort();
+  const span = md(dates[0]) === md(dates.at(-1)!) ? md(dates[0]) : `${md(dates[0])}–${md(dates.at(-1)!)}`;
+  const count = apps.size + loose.length;
+  const lines = [...apps.values()].sort((a, b) => a.bank.localeCompare(b.bank, 'zh-Hant')).map(a => `<li>
+        <span class="bank-update-app">${esc(a.name)}${a.name.startsWith(a.bank) ? '' : `<span class="bank-update-bank">${esc(a.bank)}</span>`}</span>
+        <span class="bank-update-versions">${['iOS', 'Android'].filter(p => a.platforms.has(p)).map(p => {
+          const v = a.platforms.get(p)!;
+          return `<span class="bank-update-version"><span class="tl-platform ${platformClass(p)}">${p}</span>${externalLink(v.url, `${v.from ? `${esc(v.from)} → ` : ''}<strong>${esc(v.to)}</strong>`)}</span>`;
+        }).join('')}</span>
+      </li>`).join('') + loose.map(i => `<li>${externalLink(i.url, esc(i.title))}</li>`).join('');
+  return `<li class="feed-row feed-group${index >= FEED_SHOWN ? ' list-extra' : ''}" data-feed-item data-type="銀行 App" data-platform="${esc(platforms.join('|'))}" data-key="feed:bank-week:${esc(week)}:${items.length}">
+      <span class="feed-date">${esc(md(dates.at(-1)!))}</span>
+      <details class="feed-main bank-updates">
+        <summary><span class="feed-title">銀行 App 版本更新：${count} 個 App</span><span class="feed-author">${esc(span)} · 共 ${items.length} 次商店更新，點開看各 App 版本</span></summary>
+        <ul class="bank-update-list">${lines}</ul>
+      </details>
+      <span class="feed-tags">${platforms.map(p => `<span class="tl-platform ${platformClass(p)}">${esc(p)}</span>`).join('')}<span class="${typeClass('銀行 App')}">銀行 App</span></span>
+    </li>`;
+}
+
 export function renderFeed(data: AllVersions): string {
-  const items = [...data.tracked].sort((a, b) => shownDate(b).localeCompare(shownDate(a))).slice(0, 80);
-  const rows = items.map((item, i) => {
+  const changes = new Map((data.bankChanges ?? []).filter(c => c.field === 'app-version').map(c => [releaseId(c), c]));
+  const sorted = [...data.tracked].sort((a, b) => shownDate(b).localeCompare(shownDate(a)));
+  // Store releases gathered by week, placed where the week's newest one falls
+  type Entry = { item: TrackedItem } | { week: string; items: TrackedItem[] };
+  const entries: Entry[] = [];
+  const weeks = new Map<string, TrackedItem[]>();
+  for (const item of sorted) {
+    if (item.kind !== 'bank' || !item.id.includes(':release:')) { entries.push({ item }); continue; }
+    const week = weekOf(shownDate(item));
+    const group = weeks.get(week);
+    if (group) group.push(item);
+    else { const items = [item]; weeks.set(week, items); entries.push({ week, items }); }
+  }
+  const items = entries.slice(0, 80);
+  const rows = items.map((entry, i) => {
+    if ('week' in entry) return bankWeekRow(entry.week, entry.items, changes, i);
+    const item = entry.item;
     const type = FEED_TYPE[item.kind];
     const date = shownDate(item).slice(5, 10).replace('-', '/');
     return `<li class="feed-row${i >= FEED_SHOWN ? ' list-extra' : ''}" data-feed-item data-type="${esc(type)}" data-platform="${esc(item.platform)}" data-key="feed:${esc(item.id)}">

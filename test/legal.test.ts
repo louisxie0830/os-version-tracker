@@ -117,6 +117,15 @@ test('every legal page renders with the site CSP, stylesheet and links back', ()
   }
 });
 
+test('no page offers machine translation: the home page, every legal page and the status pages', async () => {
+  const { renderStatusPage } = await import('../src/legal-pages.ts');
+  const pages = [...LEGAL_PAGES.map(page => renderLegalPage(page, read(page.source))), renderStatusPage('not-found', '/'), renderStatusPage('offline', '/')];
+  for (const html of pages) {
+    assert.match(html, /<html lang="[^"]+" translate="no">/);
+    assert.match(html, /<meta name="google" content="notranslate">/);
+  }
+});
+
 test('markdownToHtml: bold wrapping a code span pairs up across it; code stays unformatted', () => {
   const html = markdownToHtml('**Do not use `api.json` for alerts** and `a**b**c` stays code.');
   assert.match(html, /<strong>Do not use <code>api\.json<\/code> for alerts<\/strong>/);

@@ -99,7 +99,7 @@
         for (let x = 3; x < innerWidth; x += 47) {
           const a = document.elementFromPoint(x, y)?.closest('a');
           if (!a) continue;
-          const box = (a.closest('li, tr, .privacy-card, .now-card, .action, .tl-item') || a).getBoundingClientRect();
+          const box = (a.closest('li, tr, .privacy-row, .now-card, .action, .tl-item') || a).getBoundingClientRect();
           if (x < box.left - 1 || x > box.right + 1 || y < box.top - 1 || y > box.bottom + 1) add('link catches clicks outside its row', describe(a));
         }
       }

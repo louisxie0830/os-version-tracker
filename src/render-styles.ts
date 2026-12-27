@@ -303,6 +303,22 @@ ${COMPONENT_TAGS.join(', ')} { display: contents; }
 /* Title, plus its author when the title is someone's own writing (GitHub issues) */
 .feed-main { min-width: 0; display: grid; gap: 2px; }
 .feed-author { font-size: 0.75rem; color: var(--muted); }
+/* A week of bank app releases in one row, opened for each app's versions */
+.bank-updates summary { cursor: pointer; display: grid; gap: 2px; list-style: none; }
+.bank-updates summary::-webkit-details-marker { display: none; }
+.bank-updates summary .feed-title::before { content: "▸"; display: inline-block; width: 1em; color: var(--muted); transition: transform .15s ease; }
+.bank-updates[open] summary .feed-title::before { transform: rotate(90deg); }
+.bank-updates summary:hover .feed-title { color: var(--accent); }
+.bank-update-list { list-style: none; margin: 10px 0 2px; padding: 0; display: grid; gap: 2px; border-top: 1px solid var(--line-soft); }
+.bank-update-list > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 7px 0; border-bottom: 1px dashed var(--line-soft); font-size: 0.84375rem; }
+.bank-update-list > li:last-child { border-bottom: 0; }
+.bank-update-app { color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.bank-update-bank { margin-left: 6px; font-size: 0.75rem; color: var(--muted); }
+.bank-update-versions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.bank-update-version { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 0.78125rem; }
+.bank-update-version a { color: var(--ink-2); text-decoration: none; }
+.bank-update-version a:hover { color: var(--accent); text-decoration: underline; }
+.bank-update-version strong { color: var(--ink); }
 .feed-more { display: block; width: 100%; min-height: 48px; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--accent); background: var(--bg-2); border: 0; cursor: pointer; }
 .feed-more:hover { background: var(--line-soft); }
 /* Full-width buttons flush with a clipping box: the ring goes inside them */
@@ -640,18 +656,18 @@ news-list + .table-note, .table-wrap + .table-note, .case + .table-note { margin
 /* Mouse: a whole list row is the click target for its title link (the link stretches over the row);
    other links in the row stay clickable above it. Hover tints only on devices that can hover. */
 /* Each stretched link is scoped to its own row, so a title class reused elsewhere can't cover the page */
-.feed-row, .crash-list > li, .news-feed > li, .tl-item, .action, .privacy-card { position: relative; }
+.feed-row, .crash-list > li, .news-feed > li, .tl-item, .action { position: relative; }
 .feed-row a.feed-title::after, .crash-list > li > a.crash-title::after, .news-feed > li > a.news-title::after, .tl-item a.tl-title::after,
-.action .action-title a::after, .privacy-card > a.crash-title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.action .action-title a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .feed-row a:not(.feed-title), .crash-list > li a:not(.crash-title), .news-feed > li a:not(.news-title),
 .tl-item a:not(.tl-title), .action a:not(.action-title a), .action-detail a { position: relative; z-index: 1; }
 /* The source line (date, author, licence links) sits above the row's stretched link as a whole, so a click
    between its wrapped lines doesn't open the title instead */
 .feed-row .tl-source, .crash-list > li .tl-source, .news-feed > li .tl-source, .tl-item .tl-source, .tl-item .tl-more > summary { position: relative; z-index: 1; }
 @media (hover: hover) {
-  .feed-row, .crash-list > li, .news-feed > li, .tl-item, .action, .privacy-card { transition: background-color .12s ease; }
-  .feed-row:hover, .crash-list > li:has(> a.crash-title):hover, .news-feed > li:hover, .tl-item:has(a.tl-title):hover, .action:has(.action-title a):hover, .privacy-card:hover { background: var(--line-soft); }
-  .feed-row:hover .feed-title, .crash-list > li:hover .crash-title, .news-feed > li:hover .news-title, .tl-item:hover .tl-title, .privacy-card:hover .crash-title { color: var(--accent); }
+  .feed-row, .crash-list > li, .news-feed > li, .tl-item, .action { transition: background-color .12s ease; }
+  .feed-row:hover, .crash-list > li:has(> a.crash-title):hover, .news-feed > li:hover, .tl-item:has(a.tl-title):hover, .action:has(.action-title a):hover { background: var(--line-soft); }
+  .feed-row:hover .feed-title, .crash-list > li:hover .crash-title, .news-feed > li:hover .news-title, .tl-item:hover .tl-title { color: var(--accent); }
   .now-card:hover .feed-link { color: var(--accent); }
 }
 /* Horizontal scrollers fade at an edge that has more content (classes set by app.js) */
@@ -731,20 +747,27 @@ news-list + .table-note, .table-wrap + .table-note, .case + .table-note { margin
 .nowrap { white-space: nowrap; }
 
 /* Privacy */
-.privacy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; }
-.privacy-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 16px; display: grid; gap: 4px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
-.privacy-card code { word-break: break-all; }
-.privacy-reasons { display: flex; flex-wrap: wrap; gap: 4px; }
 /* A framework's recent breaking changes, by minor line, each linking to its migration guide */
 .breaking-minor { font-size: 0.78125rem; font-weight: 700; color: var(--muted); margin-top: 8px; }
 .breaking-list { margin: 4px 0 0; padding-left: 18px; font-size: 0.84375rem; line-height: 1.6; }
 .breaking-list a { color: var(--accent-deep); overflow-wrap: anywhere; }
-/* One API name per chip: a long name breaks inside its chip, never leaving a separator alone on a line */
-.privacy-apis { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 2px; }
-.privacy-apis code { overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 6px; padding: 0 6px; }
-.privacy-reasons { margin-top: 4px; }
-.privacy-reasons span { position: relative; z-index: 1; }
-.privacy-reasons span { background: var(--accent-soft); border-radius: 6px; padding: 0 6px; cursor: help; align-self: start; }
+.privacy-list { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.privacy-row { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 8px 24px; padding: 14px 16px; }
+.privacy-row + .privacy-row { border-top: 1px solid var(--line-soft); }
+.privacy-what { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.privacy-name { font-weight: 600; color: var(--ink); text-decoration: none; }
+.privacy-name:hover { color: var(--accent); text-decoration: underline; }
+/* The declaration key is one long word: smaller, and broken only when the column is narrower than it */
+.privacy-key { font-size: 0.71875rem; color: var(--muted); overflow-wrap: anywhere; }
+.privacy-detail { display: grid; gap: 6px; min-width: 0; }
+.privacy-label { font-size: 0.75rem; color: var(--muted); }
+.privacy-apis { display: flex; flex-wrap: wrap; gap: 6px; }
+.privacy-apis code { font-size: 0.78125rem; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 6px; padding: 1px 7px; max-width: 100%; overflow-wrap: anywhere; }
+.privacy-reasons summary { cursor: pointer; font-size: 0.8125rem; color: var(--accent-deep); overflow-wrap: anywhere; }
+.privacy-reasons dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; margin: 8px 0 0; font-size: 0.8125rem; line-height: 1.5; }
+.privacy-reasons dt code { background: var(--accent-soft); border-radius: 6px; padding: 1px 6px; }
+.privacy-reasons dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+@media (max-width: 720px) { .privacy-row, .privacy-reasons dl { grid-template-columns: minmax(0, 1fr); } .privacy-reasons dd { margin-bottom: 4px; } }
 .sdk-list summary { cursor: pointer; font-size: 0.84375rem; color: var(--accent-deep); font-weight: 600; }
 .sdk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .sdk-chips span { font-size: 0.78125rem; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; }
@@ -1102,7 +1125,7 @@ a.news-title:hover { color: var(--accent-deep); text-decoration: underline; }
   .case, .now-card, .tl-item, tr { break-inside: avoid; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .8em; color: #555; overflow-wrap: anywhere; }
   .feed-row a.feed-title::after, .crash-list > li > a.crash-title::after, .news-feed > li > a.news-title::after, .tl-item a.tl-title::after,
-  .action .action-title a::after, .privacy-card > a.crash-title::after { position: static; content: " (" attr(href) ")"; }
+  .action .action-title a::after { position: static; content: " (" attr(href) ")"; }
   body { background: #fff; color: #000; }
 }
 

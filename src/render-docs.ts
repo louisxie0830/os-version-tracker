@@ -63,19 +63,27 @@ export function renderNewsSection(data: AllVersions): string {
 export function renderPrivacySection(data: AllVersions): string {
   const p = data.privacy;
   if (!p) return '';
-  const apis = p.appleRequiredReasonApis.map(c => `<div class="privacy-card">
-      ${externalLink(c.url, `${esc(c.category)}`, 'crash-title')}
-      <div class="tl-source"><code>${esc(c.key)}</code></div>
-      <div class="action-detail">API：</div>
-      <div class="privacy-apis">${c.apis.map(api => `<code>${esc(api)}</code>`).join('')}</div>
-      <div class="privacy-reasons">${c.reasons.map(r => `<span title="${esc(r.description)}"><code>${esc(r.code)}</code></span>`).join('')}</div>
+  // One row per category: what it is and the key to declare on the left; its APIs, then the reasons one may
+  // declare, each code with Apple's own words (on a phone a hover title is never seen)
+  const apis = p.appleRequiredReasonApis.map(c => `<div class="privacy-row">
+      <div class="privacy-what">
+        ${externalLink(c.url, esc(c.category), 'privacy-name')}
+        <code class="privacy-key">${esc(c.key)}</code>
+      </div>
+      <div class="privacy-detail">
+        <div class="privacy-label">API（${c.apis.length} 個）</div>
+        <div class="privacy-apis">${c.apis.map(api => `<code>${esc(api)}</code>`).join('')}</div>
+        <details class="privacy-reasons"><summary>可宣告的原因代碼：${c.reasons.map(r => esc(r.code)).join('、')}</summary>
+          <dl>${c.reasons.map(r => `<dt><code>${esc(r.code)}</code></dt><dd lang="en">${esc(r.description)}</dd>`).join('')}</dl>
+        </details>
+      </div>
     </div>`).join('');
   const links = (platform: 'ios' | 'android') => p.links.filter(l => l.platform === platform).map(l =>
     `<li>${externalLink(l.url, `${esc(l.title)}`)}<span>${esc(l.note)}</span></li>`).join('');
   return `<section class="panel" id="privacy">
     <h2>隱私規範</h2>
     <div class="subhead">iOS：Required Reason API（使用這些 API 須在 PrivacyInfo.xcprivacy 宣告原因）</div>
-    <div class="privacy-grid" data-search-rows>${apis}</div>
+    <div class="privacy-list" data-search-rows>${apis}</div>
     <div class="subhead">iOS：須附隱私清單與簽章的常用第三方 SDK（${p.appleSdksRequiringManifest.length} 個）</div>
     <details class="sdk-list"><summary>展開清單：專案用到其中任何一個，請確認版本已內含 PrivacyInfo.xcprivacy 並已簽章</summary>
       <div class="sdk-chips">${p.appleSdksRequiringManifest.map(n => `<span>${esc(n)}</span>`).join('')}</div>

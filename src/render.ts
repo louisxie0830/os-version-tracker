@@ -43,12 +43,13 @@ export function renderHTML(data: AllVersions, options: RenderOptions = {}): stri
   const shortDescription = `上架規定與期限、已遭利用的漏洞、新系統閃退與 Xcode / AGP 相容性，官方來源${refresh}自動更新。`;
   const { ios, android } = data;
   return tableSemantics(`<!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" translate="no">
 <head>
   <meta charset="UTF-8">
   <!-- First: a policy in a <meta> covers only what comes after it -->
   <meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google" content="notranslate">
   <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#14191c" media="(prefers-color-scheme: dark)">
   <script src="${scriptSrc('theme.js')}"></script>

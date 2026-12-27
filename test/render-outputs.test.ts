@@ -421,3 +421,27 @@ test('the Flutter card lists recent breaking changes, each linking to its migrat
   assert.match(html, /<a lang="en" href="https:\/\/docs\.flutter\.dev\/release\/breaking-changes\/remove-describeEnum"[^>]*>Removal of describeEnum &lt;x&gt;<\/a>/);
   assert.doesNotMatch(renderFrameworksSection({ ...snapshot, frameworks: { flutter: { ...flutter, breakingChanges: undefined } } }), /breaking-list/);
 });
+
+test('feed: a week of bank app releases is one row, each app once with its iOS and Android versions', async () => {
+  const { renderFeed, weekOf } = await import('../src/render-feed.ts');
+  assert.equal(weekOf('2026-12-27'), '2026-12-21', 'Sunday belongs to the week starting Monday');
+  assert.equal(weekOf('2026-12-21T03:00:00Z'), '2026-12-21');
+  const change = (platform: 'iOS' | 'Android', from: string, to: string, date: string, app = 'E2E 行動銀行', bank = '測試銀行') =>
+    ({ key: `${platform.toLowerCase()}:${app}`, bank, app, platform, field: 'app-version' as const, from, to, date, url: `https://example.com/${platform}/${to}` });
+  const bankChanges = [
+    change('iOS', '1.0.0', '1.0.1', '2026-12-22'), change('iOS', '1.0.1', '1.0.2', '2026-12-24'), change('Android', '1.0.0', '1.0.2', '2026-12-23'),
+    change('iOS', '3.1', '3.2', '2026-12-23', '其他 App', '其他銀行'),
+    change('Android', '0.9', '1.0.0', '2026-12-16'),
+    { key: 'ios:min', bank: '測試銀行', app: 'E2E 行動銀行', platform: 'iOS' as const, from: '15.0', to: '16.0', date: '2026-12-23', url: 'https://example.com/min' },
+  ];
+  const tracked = toTrackedItems({ deadlines: [], appleNews: [], androidNews: [], devices: [], bankChanges } as Parameters<typeof toTrackedItems>[0])
+    .map(t => ({ ...t, firstSeen: `${t.date}T01:00:00Z` }));
+  const html = renderFeed({ ...snapshot, tracked, recent: [], bankChanges } as AllVersions);
+  const rows = html.match(/<li class="feed-row[^"]*"[^>]*>/g) ?? [];
+  assert.equal(rows.length, 3, 'two weeks of releases, and the minimum OS change on its own');
+  assert.match(html, /銀行 App 版本更新：2 個 App<\/span><span class="feed-author">12\/22–12\/24 · 共 4 次商店更新/);
+  assert.match(html, /data-platform="iOS\|Android" data-key="feed:bank-week:2026-12-21:4"/, 'filters by either platform; a new release re-marks the row');
+  assert.match(html, /E2E 行動銀行<span class="bank-update-bank">測試銀行<\/span>[\s\S]*?iOS<\/span><a[^>]*>1\.0\.0 → <strong>1\.0\.2<\/strong><\/a>[\s\S]*?Android<\/span><a[^>]*>1\.0\.0 → <strong>1\.0\.2<\/strong>/, 'earliest to latest version of the week, iOS before Android');
+  assert.match(html, /銀行 App 最低版本調整：測試銀行 E2E 行動銀行 iOS 15\.0 → 16\.0/);
+  assert.match(html, /銀行 App 版本更新：1 個 App[\s\S]*?12\/16 · 共 1 次/);
+});

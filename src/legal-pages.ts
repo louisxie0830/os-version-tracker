@@ -111,10 +111,11 @@ export function renderLegalPage(page: LegalPage, markdown: string): string {
   const up = '../'.repeat(page.path.split('/').length - 1);
   const nav = LEGAL_PAGES.map(p => `<a href="${up}${p.path.replace(/index\.html$/, '')}"${p === page ? ' aria-current="page"' : ''}>${esc(p.title)}</a>`).join(' · ');
   return tableSemantics(`<!DOCTYPE html>
-<html lang="${page.lang}">
+<html lang="${page.lang}" translate="no">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google" content="notranslate">
   <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">
   <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -150,10 +151,11 @@ export function renderStatusPage(kind: 'not-found' | 'offline', base: string): s
     ? ['找不到這個頁面', '網址可能打錯了，或這個頁面已經移除。']
     : ['目前離線', '這個頁面還沒有存在這台裝置上。連上網路後再試一次；首頁開過的話，離線時也能看到上次的版本。'];
   return `<!DOCTYPE html>
-<html lang="zh-Hant-TW">
+<html lang="zh-Hant-TW" translate="no">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google" content="notranslate">
   <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">
   <meta name="referrer" content="strict-origin-when-cross-origin">

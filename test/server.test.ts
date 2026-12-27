@@ -133,6 +133,8 @@ test('styles come only from the same-origin stylesheet', async () => {
 test('the page asks search engines not to index it and carries no SEO markup', async () => {
   const { body } = await get('/');
   assert.match(body, /<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai">/);
+  assert.match(body, /<html lang="zh-Hant" translate="no">/, 'Google Translate and other translators are told not to translate');
+  assert.match(body, /<meta name="google" content="notranslate">/);
   for (const seo of ['application/ld+json', 'rel="canonical"', 'name="keywords"', 'google-site-verification']) {
     assert.ok(!body.includes(seo), seo);
   }
