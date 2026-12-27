@@ -53,9 +53,12 @@ const SecurityRows = (() => {
     el.append(...n.kids.map(node));
     return el;
   };
+  /** A finding's filter values, as the server gives its rows (findingFilter in render-security-center.ts) */
+  const filter = (f: SecurityRowFinding): string => `${f.platform}${f.exploited ? '|exploited' : ''}`;
   /** One table row, with the roles and labels tableSemantics gives the server's rows */
-  const row = (cellNodes: SecurityRowNode[][], labels: string[]): HTMLTableRowElement => {
+  const row = (cellNodes: SecurityRowNode[][], labels: string[], values?: string): HTMLTableRowElement => {
     const tr = document.createElement('tr');
+    if (values !== undefined) tr.dataset.filter = values;
     tr.setAttribute('role', 'row');
     cellNodes.forEach((kids, j) => {
       const td = document.createElement('td');
@@ -66,5 +69,5 @@ const SecurityRows = (() => {
     });
     return tr;
   };
-  return { cells, row };
+  return { cells, row, filter };
 })();

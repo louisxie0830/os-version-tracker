@@ -61,6 +61,9 @@ async function buildFixtureSite(dir: string): Promise<void> {
       ranges: [{ package: `e2e-package-${i}`, vulnerable: '< 2.0.0', patched: '2.0.0' }], ecosystems: { [`e2e-package-${i}`]: 'npm' },
     }));
     data.security.epss = [{ cve: 'CVE-2026-90003', score: 0.42, percentile: 0.97, date: today }];
+    // Three of them exploited (the KEV catalogue), Android ones, for the filter menu's "只看已遭利用" and "Android"
+    data.security.exploited = [90061, 90062, 90063].map(n => ({ cve: `CVE-2026-${n}`, platform: 'Android' as const, product: `E2E product ${n}`, name: `E2E ${n}`,
+      dateAdded: today, description: 'E2E exploited', ransomware: false, url: `https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search=CVE-2026-${n}` }));
   }
   data.devNews.push(...Array.from({ length: 17 }, (_, i) => ({
     id: `${i % 2 ? 'acs' : 'google-security'}:https://example.com/security/${i}`,

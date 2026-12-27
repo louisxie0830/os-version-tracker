@@ -490,14 +490,21 @@
         const button = center.querySelector(`[data-security-show-all="${kind}"]`);
         if (!button) continue;
         open(kind === 'remediation' ? 'overview' : 'priority');
-        const filter = center.querySelector(`[data-security-filter="${kind}"]`);
-        const last = findings.at(-1);
-        filter.value = last.id; filter.dispatchEvent(new Event('input', { bubbles: true }));
-        await settle(() => shownRows().some(r => r.textContent.includes(last.id)));
-        if (!shownRows().some(r => r.textContent.includes(last.id))) add('security rows', `${kind}: filter did not find a row past the first ones (${last.id})`);
-        filter.value = ''; filter.dispatchEvent(new Event('input', { bubbles: true }));
+        // The filter menu reaches past the first rows: "只看已遭利用" lists every exploited finding, built from the data
+        const filter = center.querySelector(`select[data-security-filter="${kind}"]`);
+        const exploited = findings.filter(f => f.exploited).length;
+        const choose = value => { filter.value = value; filter.dispatchEvent(new Event('change', { bubbles: true })); };
+        choose('exploited');
+        await settle(() => shownRows().length === exploited);
+        if (shownRows().length !== exploited || shownRows().some(r => !r.dataset.filter?.split('|').includes('exploited'))) add('security rows', `${kind}: "exploited" shows ${shownRows().length} rows, expected ${exploited}`);
+        if (!exploited) add('security rows', 'the fixture has no exploited finding to filter');
+        choose('Android');
+        const android = findings.filter(f => f.platform === 'Android').length;
+        await settle(() => shownRows().length === android);
+        if (shownRows().length !== android) add('security rows', `${kind}: "Android" shows ${shownRows().length} rows, expected ${android}`);
+        choose('all');
         await settle(() => shownRows().length === 50);
-        if (shownRows().length !== 50) add('security rows', `${kind}: cleared filter shows ${shownRows().length} rows, expected 50`);
+        if (shownRows().length !== 50) add('security rows', `${kind}: "all" shows ${shownRows().length} rows, expected 50`);
         button.click();
         await settle(() => shownRows().length === findings.length);
         if (shownRows().length !== findings.length) add('security rows', `${kind}: show all shows ${shownRows().length} of ${findings.length}`);

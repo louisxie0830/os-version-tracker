@@ -13,10 +13,10 @@ export const PAGE_CSS = `
 .security-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .security-tabs button { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
 .security-tabs button[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
-.security-tabs button:focus-visible, .security-search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.security-tabs button:focus-visible, .security-search select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .security-search { display: grid; gap: 6px; min-width: 0; font-size: 13px; color: var(--ink); }
-.security-search input { width: 100%; min-width: 0; max-width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
-.security-search { max-width: 420px; margin: 12px 0; }
+.security-search select { width: 100%; min-width: 0; max-width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
+.security-search { max-width: 240px; margin: 12px 0; }
 .security-table { width: 100%; }
 .security-table td { white-space: normal; overflow-wrap: break-word; max-width: 34ch; vertical-align: top; }
 /* A row's rank and, when exploited, its flag on one line: the column stays narrow */

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appleFindings, androidFindings, parseEpss, parseFinancialIndex, financialDetail, financialTimeline, securityFindings, FISAC_URL } from '../src/security-intelligence.ts';
 import { fetchSecurityReport, fetchFinancialNotices, fetchEpss, versionRangeStatus, type SecurityReport } from '../src/fetchers/security.ts';
 import { resetLastGood } from '../src/last-good.ts';
-import { renderSecurityCenter, SECURITY_TABLE_SHOWN, securityData } from '../src/render-security-center.ts';
+import { findingFilter, renderSecurityCenter, SECURITY_TABLE_SHOWN, securityData } from '../src/render-security-center.ts';
 import type { AllVersions } from '../src/fetch-all.ts';
 import { readFileSync } from 'node:fs';
 
@@ -139,7 +139,10 @@ test('the finding tables carry only their first rows; the rest come from the sec
   const rows = securityFindings(report).length;
   assert.ok(rows > SECURITY_TABLE_SHOWN, `expected more than ${SECURITY_TABLE_SHOWN} findings, got ${rows}`);
   const body = (id: string) => html.slice(html.indexOf(`<div id="security-${id}">`)).match(/<tbody>([\s\S]*?)<\/tbody>/)![1];
-  for (const id of ['remediation', 'priority']) assert.equal(body(id).match(/<tr>/g)?.length, SECURITY_TABLE_SHOWN, `${id}: only the first rows`);
+  for (const id of ['remediation', 'priority']) assert.equal(body(id).match(/<tr data-filter="iOS">/g)?.length, SECURITY_TABLE_SHOWN, `${id}: only the first rows, each with its filter values`);
+  for (const id of ['remediation', 'priority']) assert.match(html, new RegExp(`<select data-security-filter="${id}"><option value="all">全部</option><option value="iOS">iOS</option><option value="Android">Android</option><option value="跨平台">跨平台</option><option value="exploited">只看已遭利用</option></select>`));
+  assert.equal(findingFilter({ platform: 'Android', exploited: true }), 'Android|exploited');
+  assert.doesNotMatch(html, /type="search"/, 'the filters are menus, not text boxes');
   assert.doesNotMatch(html, /data-security-extra/);
   assert.match(html, new RegExp(`data-security-show-all="remediation">顯示全部 ${rows} 筆`));
   assert.match(html, new RegExp(`data-security-show-all="priority">顯示全部 ${rows} 筆`));

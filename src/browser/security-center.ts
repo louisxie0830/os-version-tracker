@@ -55,29 +55,36 @@
         findings.forEach((f, i) => {
           const cells = SecurityRows.cells(kind, f, i);
           if (!cells) return;
-          const tr = SecurityRows.row(cells, labels);
+          const tr = SecurityRows.row(cells, labels, SecurityRows.filter(f));
           if (i >= SHOWN) { tr.hidden = true; tr.setAttribute('data-security-extra', ''); }
           rows.push(tr);
         });
         if (rows.length) body.replaceChildren(...rows);
         return target;
       };
-      for (const input of this.querySelectorAll<HTMLInputElement>('[data-security-filter]')) input.addEventListener('input', async () => {
-        if (input.value.trim()) await load();
+      // A table's filter menu: a row passes when its filter values name the choice. On a capped table a choice
+      // builds the whole table first, so it reaches every finding; "全部" puts the cap back
+      for (const menu of this.querySelectorAll<HTMLSelectElement>('select[data-security-filter]')) menu.addEventListener('change', async () => {
+        const kind = menu.dataset.securityFilter ?? '';
+        const capped = !!this.querySelector(`[data-security-cap="${kind}"]`);
+        if (menu.value !== 'all' && capped) await load();
         if (signal.aborted) return;
-        // The text now in the box (typing goes on while the data loads)
-        const query = input.value.trim().toLowerCase();
-        const target = query ? complete(input.dataset.securityFilter ?? '') : this.querySelector(`#security-${input.dataset.securityFilter}`);
+        // The choice now in the menu (it may have changed while the data loaded)
+        const choice = menu.value;
+        const target = choice !== 'all' ? complete(kind) : this.querySelector(`#security-${kind}`);
         for (const row of target?.querySelectorAll<HTMLTableRowElement>('tbody tr') ?? []) {
-          row.hidden = query ? !(row.textContent ?? '').toLowerCase().includes(query) : row.hasAttribute('data-security-extra');
+          row.hidden = choice !== 'all' ? !(row.dataset.filter ?? '').split('|').includes(choice) : row.hasAttribute('data-security-extra');
         }
       }, { signal });
       for (const button of this.querySelectorAll<HTMLButtonElement>('[data-security-show-all]')) button.addEventListener('click', async () => {
         if (!(await load()) || signal.aborted) return;
-        const target = complete(button.dataset.securityShowAll ?? '');
+        const kind = button.dataset.securityShowAll ?? '';
+        const target = complete(kind);
+        // Every row now, but still only those the table's filter menu passes
+        const choice = this.querySelector<HTMLSelectElement>(`select[data-security-filter="${kind}"]`)?.value ?? 'all';
         for (const row of target?.querySelectorAll<HTMLTableRowElement>('tbody tr[data-security-extra]') ?? []) {
           row.removeAttribute('data-security-extra');
-          row.hidden = false;
+          row.hidden = choice !== 'all' && !(row.dataset.filter ?? '').split('|').includes(choice);
         }
         button.closest('[data-security-cap]')?.remove();
       }, { signal });
