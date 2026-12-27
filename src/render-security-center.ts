@@ -145,23 +145,10 @@ export function renderSecurityCenter(data: AllVersions, existing: string): strin
       <label class="security-file">匯入行內 OSV-Scanner JSON 結果（選填，最多 5 MB）<input type="file" accept=".json,application/json" data-security-osv></label>
       <p data-security-package-status role="status">尚未匯入套件清單。</p><div data-security-package-results></div>
       <details class="security-details"><summary>如何取得完整掃描結果</summary><p>可在你的環境使用 OSV-Scanner 掃描，再匯入 JSON 結果；本站不會將套件名稱或版本送往外部服務。</p><pre><code>osv-scanner scan source --lockfile=package-lock.json --format=json &gt; osv-results.json</code></pre><p>${externalLink('https://google.github.io/osv-scanner/usage/scan-source', '官方掃描說明')} · ${externalLink('https://google.github.io/osv-scanner/usage/offline-mode/', '官方離線模式')}</p></details>`],
-    ['verification', '安全驗證', `<h3>行動 App 安全驗證紀錄</h3><p class="table-note">依 OWASP MASVS 分類，記錄 App／版本、測試、日期、結果與證據。預設待驗證；通過與不適用須有說明。紀錄只保存在此瀏覽器，不是本站認證。${externalLink('https://mas.owasp.org/MASVS/', 'OWASP MASVS')}</p>
-      <form data-security-verification-form class="security-form">
-        ${field('App／版本／測試環境', 'target', 'text', 'required maxlength="300"')}
-        ${select('驗證分類', 'control', ['STORAGE', 'CRYPTO', 'AUTH', 'NETWORK', 'PLATFORM', 'CODE', 'RESILIENCE', 'PRIVACY'].map(c => [`MASVS-${c}`, `MASVS-${c}`]))}
-        ${field('測試項目', 'test', 'text', 'required maxlength="300"')}
-        ${select('驗證結果', 'result', [['pending', '待驗證'], ['pass', '通過（須附證據）'], ['fail', '未通過'], ['not-applicable', '不適用（須說明）']])}
-        ${field('測試日期', 'testedAt', 'date', 'required')}
-        ${field('證據／報告位置', 'evidence', 'text', 'maxlength="500"')}
-        ${field('驗證人員（選填）', 'reviewer', 'text', 'maxlength="100"')}
-        ${field('結果說明', 'note', 'text', 'maxlength="1000"')}
-        <button class="btn" type="submit">儲存驗證紀錄</button>
-      </form><div data-security-verification-list></div>`],
     ['sources', '來源狀態', `<h3>來源完整性與資料時效</h3><p class="table-note">分開標示成功、部分失敗與沿用資料。這裡的最後成功時間指完整來源；每筆 EPSS 評分另外保留資料日期。舊版快照未記錄子來源狀態時，不推定成功。已遭利用的歷史漏洞保留在修補對照，不因超過 180 天就視為已處理。</p>${sources}`],
   ];
   return `<security-center data-src="${SECURITY_DATA_FILE}?v=${securityData(data).version}"><div class="security-tabs" role="tablist" aria-label="資安檢視">${tabs.map(([id, name], i) => `<button type="button" role="tab" id="security-tab-${id}" aria-controls="security-panel-${id}" aria-selected="${i === 0}" data-security-tab="${id}">${name}</button>`).join('')}</div>
-    <p class="table-note">公開資料隨網站更新；個人追蹤、裝置與驗證紀錄保存在此瀏覽器，可匯出備份。</p>
-    <div class="security-actions"><button type="button" class="btn" data-security-export>匯出個人紀錄</button><label class="security-file">匯入個人紀錄<input type="file" accept=".json,application/json" data-security-import></label></div>
+    <p class="table-note">公開資料隨網站更新；個人追蹤與裝置比對紀錄只保存在此瀏覽器，清除瀏覽器資料後會一併刪除。</p>
     <p data-security-feedback role="status"></p>
     ${tabs.map(([id, , body]) => `<div id="security-panel-${id}" role="tabpanel" aria-labelledby="security-tab-${id}" tabindex="0" data-security-panel="${id}">${body}</div>`).join('')}
   </security-center>`;

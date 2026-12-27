@@ -108,13 +108,14 @@ test('unknown ranges and prereleases return pending instead of not affected', ()
   assert.equal(versionRangeStatus('1.2.3', undefined), null);
 });
 
-test('security center renders all eight views, old snapshots honestly, and escapes evidence and keeps data out of the page', () => {
+test('security center renders all seven views, old snapshots honestly, and escapes evidence and keeps data out of the page', () => {
   const data = JSON.parse(readFileSync(new URL('./fixtures/all-versions.json', import.meta.url), 'utf8')) as AllVersions;
   const report = empty();
   report.subsources = [{ id: 'test', label: '<script>x</script>', url: 'javascript:alert(1)', status: 'failed', checkedAt: at.toISOString(), count: 0, error: '<img src=x onerror=alert(1)>' }];
   report.financialNotices = [{ id: '</script>', title: '<script>x</script>', source: 'Official', url: 'javascript:alert(1)', updated: '2026-11-22', observedAt: at.toISOString(), kind: 'phishing' }];
   const html = renderSecurityCenter({ ...data, security: report }, '<p>Existing cards</p>');
-  assert.equal(html.match(/role="tabpanel"/g)?.length, 8); assert.match(html, /Existing cards/);
+  assert.equal(html.match(/role="tabpanel"/g)?.length, 7);
+  assert.doesNotMatch(html, /data-security-verification|data-security-export|data-security-import|匯出個人紀錄/, 'no verification log, no personal export or import'); assert.match(html, /Existing cards/);
   assert.doesNotMatch(html, /href="javascript:|<script>x|<img src=x/);
   // No data is embedded in the page any more: a notice id like "</script>" goes only to the JSON data file
   assert.doesNotMatch(html, /<\/script>/); assert.match(html, /抓取失敗/);

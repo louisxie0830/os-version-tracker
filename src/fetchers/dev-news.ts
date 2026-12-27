@@ -324,8 +324,13 @@ export async function fetchDevNews(
           const saved = previous?.value.items;
           const items = [...recent, ...(Array.isArray(saved) ? saved : [])];
           const reason = String((error as Error).message).slice(0, 160);
-          statuses.push({ id: `news:${s.id}`, label: s.name, url, status: 'partial', checkedAt: now.toISOString(),
-            lastSuccessAt: previous?.fetchedAt, count: recent.length, error: `RSS ${reason}，改查${via}，僅涵蓋近期公告` });
+          // The Executive Yuan gathers every ministry's press releases each day, so its FSC list is the FSC's
+          // news by another official channel: complete for the FSC, read several times within the month it
+          // keeps. The Banking Bureau's own notices are only there when the FSC issued them as a press release
+          const complete = s.id === 'fsc';
+          statuses.push({ id: `news:${s.id}`, label: s.name, url, status: complete ? 'ok' : 'partial', checkedAt: now.toISOString(),
+            lastSuccessAt: complete ? now.toISOString() : previous?.fetchedAt, count: recent.length,
+            error: complete ? `RSS ${reason}，改由行政院部會新聞取得（行政院每日彙整各部會新聞稿）` : `RSS ${reason}，改查${via}，僅涵蓋近期公告` });
           console.warn(`[dev news] ${s.name} RSS ${reason}; ${via}: ${recent.length} matching notices`);
           return { source: s, items };
         } catch (secondary) {

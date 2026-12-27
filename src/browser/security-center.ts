@@ -1,7 +1,6 @@
 {
   const KEY = 'osvt-security-workspace-v1';
   const CASE_STATUS: Record<string, string> = { pending: '待確認', working: '處理中', mitigated: '已採取措施', fixed: '已修補／服務恢復', verified: '已驗證', 'not-applicable': '不適用' };
-  const RESULT: Record<string, string> = { pending: '待驗證', pass: '通過（使用者填報）', fail: '未通過', 'not-applicable': '不適用' };
   class SecurityCenter extends LightElement {
     protected setup(signal: AbortSignal): boolean {
       const source = this.getAttribute('data-src');
@@ -28,10 +27,10 @@
         });
       let state = SecurityTools.fresh();
       try { const saved = localStorage.getItem(KEY); if (saved) state = SecurityTools.workspace(JSON.parse(saved)); }
-      catch { say('無法讀取已存紀錄，請匯入備份；新的紀錄仍可在本次頁面使用。'); }
+      catch { say('無法讀取已存紀錄；新的紀錄仍可在本次頁面使用。'); }
       const write = () => {
         try { localStorage.setItem(KEY, JSON.stringify(state)); say('已儲存在此瀏覽器。'); }
-        catch { say('瀏覽器無法儲存，請在離開前匯出本次紀錄。'); }
+        catch { say('瀏覽器無法儲存，這次的紀錄在離開頁面後不會保留。'); }
         redraw();
       };
       const makeTable = (target: Element | null, labels: string[], rows: string[][]) => {
@@ -55,7 +54,6 @@
         }
         for (const target of this.querySelectorAll('[data-security-case-list]')) makeTable(target, ['個人追蹤／銀行／服務', '處理狀態', '發生／恢復（台灣時間）', '證據／處置說明', '記錄時間（UTC）'], [...state.cases].reverse().map(c => [
           [c.title || c.subject, c.bank, c.service].filter(Boolean).join(' · '), CASE_STATUS[c.status], `發生 ${c.occurredAt || '待確認'}／恢復 ${c.recoveredAt || '待確認'}`, `${c.evidence} ${c.note}`, c.at]));
-        makeTable(this.querySelector('[data-security-verification-list]'), ['App／版本', '分類／測試', '使用者填報結果', '證據與說明', '測試日期／人員'], [...state.verifications].reverse().map(v => [v.target, `${v.control} · ${v.test}`, RESULT[v.result], `${v.evidence} ${v.note}`, `${v.testedAt} ${v.reviewer}`]));
         const patch = state.patches.at(-1), target = this.querySelector('[data-security-patch-result]');
         if (target && patch) makeTable(target, ['元件', '裝置值', '對照結果'], [
           ['系統安全修補', patch.system, patch.system >= patch.published ? `已達所選公告日期 ${patch.published}；仍須驗證裝置適用性` : `落後所選公告日期 ${patch.published}，請確認可用更新`],
@@ -155,13 +153,6 @@
         state.patches.push({ system: v.system, published: v.published, mainline: v.mainline, kernel: v.kernel, at: new Date().toISOString() });
         state.patches = state.patches.slice(-100); write();
       }, { signal });
-      const verification = this.querySelector<HTMLFormElement>('[data-security-verification-form]');
-      verification?.addEventListener('submit', event => {
-        event.preventDefault(); const v = values(verification);
-        if (!v.target || !v.test || !v.testedAt || !(v.result in RESULT) || (v.result === 'pass' && !v.evidence) || (v.result === 'not-applicable' && !v.note)) { say('請完成必填欄位；通過須附證據，不適用須附說明。'); return; }
-        state.verifications.push({ target: v.target, control: v.control, test: v.test, result: v.result, testedAt: v.testedAt, evidence: v.evidence, reviewer: v.reviewer, note: v.note, at: new Date().toISOString() });
-        state.verifications = state.verifications.slice(-500); write();
-      }, { signal });
       const readFile = async (input: HTMLInputElement): Promise<unknown> => {
         const file = input.files?.[0];
         if (!file) throw new Error('尚未選擇檔案。');
@@ -201,21 +192,6 @@
           if (request !== osvRequest || signal.aborted) return;
           scan = new Map(); assess(); say(`匯入失敗：${(error as Error).message}`); imported('osv', false);
         }
-      }, { signal });
-      const importer = this.querySelector<HTMLInputElement>('[data-security-import]');
-      importer?.addEventListener('change', async () => {
-        try {
-          const imported = SecurityTools.workspace(await readFile(importer));
-          const unique = <T>(items: T[]) => [...new Map(items.map(v => [JSON.stringify(v), v])).values()];
-          state = { schema: 1, cases: unique([...state.cases, ...imported.cases]).slice(-500), verifications: unique([...state.verifications, ...imported.verifications]).slice(-500), patches: unique([...state.patches, ...imported.patches]).slice(-100) };
-          write();
-        } catch (error) { say(`匯入失敗：${(error as Error).message}`); }
-      }, { signal });
-      this.querySelector('[data-security-export]')?.addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob), link = document.createElement('a');
-        link.href = url; link.download = 'security-workspace.json'; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000); say('已匯出個人追蹤與驗證紀錄；不包含原始套件檔案。');
       }, { signal });
       redraw();
       return true;

@@ -492,7 +492,7 @@
     });
     try {
       const tabs = [...center.querySelectorAll('[data-security-tab]')];
-      if (tabs.length !== 8) add('security center', `expected 8 views, found ${tabs.length}`);
+      if (tabs.length !== 7) add('security center', `expected 7 views, found ${tabs.length}`);
       for (const tab of tabs) {
         tab.click(); await tick();
         const panels = [...center.querySelectorAll('[data-security-panel]')].filter(p => !p.hidden);
@@ -506,14 +506,6 @@
       if (!center.querySelector('[data-security-package-results]').textContent.includes('仍待完整掃描')) add('security import', 'unknown package was not marked pending');
       await importFile('osv', center.querySelector('[data-security-osv]'), 'osv.json', {results:[{packages:[{package:{name:'e2e-package',version:'1.0.0',ecosystem:'npm'},vulnerabilities:[{id:'OSV-E2E'}]}]}]});
       if (!center.querySelector('[data-security-package-results]').textContent.includes('掃描回報受影響')) add('security import', 'OSV exact-version result was not applied');
-      open('verification');
-      const form = center.querySelector('[data-security-verification-form]');
-      const fill = (name, value) => { form.elements.namedItem(name).value = value; };
-      fill('target','E2E App 1.0'); fill('test','E2E authentication evidence'); fill('testedAt','2026-11-22'); fill('result','pass');
-      form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
-      if (!center.querySelector('[data-security-feedback]').textContent.includes('通過須附證據')) add('security verification','passing without evidence was accepted');
-      fill('evidence','E2E report'); form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); await tick();
-      if (!center.querySelector('[data-security-verification-list]').textContent.includes('E2E App 1.0')) add('security verification','evidence record was not saved');
       open('android');
       const patch = center.querySelector('[data-security-patch-form]'); patch.elements.namedItem('system').value='2026-10-01'; patch.elements.namedItem('published').value='2026-11-01';
       patch.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); await tick();

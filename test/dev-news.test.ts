@@ -254,7 +254,7 @@ test('A 403 keeps recent regulator notices with a failure status, never refreshe
   assert.equal((await run(9, true)).length, 1);
 });
 
-test('Regulator RSS 403: use official listings, preserve attribution, reject off-site links and mark results partial', async t => {
+test('Regulator RSS 403: use official listings, preserve attribution, reject off-site links; FSC news complete, Bureau lists partial', async t => {
   const { lastSecurityNewsStates } = await import('../src/fetchers/dev-news.ts');
   const { resetLastGood } = await import('../src/last-good.ts');
   resetLastGood();
@@ -277,8 +277,9 @@ test('Regulator RSS 403: use official listings, preserve attribution, reject off
   assert.ok(list.every(x => !x.url.includes('&amp;')));
   assert.equal(lastSecurityNewsStates().length, 3);
   for (const state of lastSecurityNewsStates()) {
-    assert.equal(state.status, 'partial');
-    assert.match(state.error!, /403/);
+    // The Executive Yuan carries every FSC press release: complete; the Bureau's own lists only partly
+    assert.equal(state.status, state.id === 'news:fsc' ? 'ok' : 'partial', state.id);
+    assert.match(state.error!, state.id === 'news:fsc' ? /403，改由行政院部會新聞取得/ : /403/);
     assert.equal(state.count, 1);
   }
 });
