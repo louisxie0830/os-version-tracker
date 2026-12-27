@@ -506,3 +506,27 @@ test('timeouts and aborts (in line or in flight) leave no origin behind; a busy 
   assert.equal(await fetchText(`${origin}/again`), 'again');
   assert.equal(trackedOrigins(), before);
 });
+
+test('a GitHub file comes from jsDelivr when GitHub fails, and GitHub\'s error stands when both do', async () => {
+  const { fetchGitHubText, githubMirror } = await import('../src/net.ts');
+  assert.equal(githubMirror('https://raw.githubusercontent.com/apache/cordova-ios/master/RELEASENOTES.md'), 'https://cdn.jsdelivr.net/gh/apache/cordova-ios@master/RELEASENOTES.md');
+  assert.equal(githubMirror('https://example.com/a'), null);
+  const real = globalThis.fetch;
+  const seen: string[] = [];
+  setRetryDelay(0);
+  try {
+    globalThis.fetch = (async (url: string | URL) => {
+      seen.push(String(url));
+      return String(url).includes('jsdelivr') ? new Response('mirror text') : new Response('down', { status: 503 });
+    }) as typeof fetch;
+    assert.equal(await fetchGitHubText('https://raw.githubusercontent.com/o/r/main/README.md'), 'mirror text');
+    assert.ok(seen.some(u => u.startsWith('https://cdn.jsdelivr.net/gh/o/r@main/README.md')));
+    globalThis.fetch = (async () => new Response('down', { status: 503 })) as typeof fetch;
+    await assert.rejects(fetchGitHubText('https://raw.githubusercontent.com/o/r/main/README.md'), /HTTP 503: raw\.githubusercontent\.com/);
+    await assert.rejects(fetchGitHubText('https://example.com/x'), /HTTP 503/);
+    globalThis.fetch = (async () => new Response('ok')) as typeof fetch;
+    assert.equal(await fetchGitHubText('https://raw.githubusercontent.com/o/r/main/README.md'), 'ok');
+  } finally {
+    globalThis.fetch = real;
+  }
+});

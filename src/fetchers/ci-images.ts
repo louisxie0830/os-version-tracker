@@ -1,6 +1,6 @@
 import { cleanText, fetchHtml } from './html-table.js';
 import { compareVersions } from '../versions.js';
-import { fetchText, type HttpErrorFormat, NETWORK_TIMEOUT_MS } from '../net.js';
+import { fetchGitHubText, fetchText, type HttpErrorFormat, NETWORK_TIMEOUT_MS } from '../net.js';
 
 const RAW_BASE = 'https://raw.githubusercontent.com/actions/runner-images/main';
 export const RUNNER_IMAGES_README_URL = `${RAW_BASE}/README.md`;
@@ -177,11 +177,11 @@ const failed: HttpErrorFormat = (status, where) => `${where} failed: ${status}`;
 
 /** GitHub-hosted macOS runner images (incl. preview/deprecated ones) with their installed Xcodes */
 export async function fetchGithubMacosRunners(): Promise<GithubMacosRunner[]> {
-  const refs = parseRunnerImagesReadme(await fetchText(RUNNER_IMAGES_README_URL, {}, NETWORK_TIMEOUT_MS, failed));
+  const refs = parseRunnerImagesReadme(await fetchGitHubText(RUNNER_IMAGES_README_URL, NETWORK_TIMEOUT_MS, failed));
   if (!refs.length) throw new Error('No macOS images found in actions/runner-images README');
 
   const runners = await Promise.all(refs.map(async ref => {
-    const parsed = parseMacosImageReadme(await fetchText(`${RAW_BASE}/images/macos/${ref.readmeFile}`, {}, NETWORK_TIMEOUT_MS, failed));
+    const parsed = parseMacosImageReadme(await fetchGitHubText(`${RAW_BASE}/images/macos/${ref.readmeFile}`, NETWORK_TIMEOUT_MS, failed));
     // Prefer the plain version label ("macos-15") over "-latest"/"-xlarge"/"-large" aliases
     const label = ref.labels.find(l => !/latest|large/.test(l)) ?? ref.labels[0] ?? ref.readmeFile.replace(/-Readme\.md$/i, '');
     return {

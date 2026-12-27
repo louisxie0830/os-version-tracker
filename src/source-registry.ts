@@ -227,11 +227,12 @@ export const SOURCE_REGISTER: Record<SourceKey, SourceRecord> = {
   ciImages: {
     endpoints: [
       { url: 'https://raw.githubusercontent.com/actions/runner-images/main/README.md', method: 'Markdown 檔', terms: RUNNER_IMAGES },
+      { url: 'https://cdn.jsdelivr.net/gh/actions/runner-images@main/README.md', method: 'Markdown 檔', terms: RUNNER_IMAGES },
       { url: 'https://developer.apple.com/xcode-cloud/release-notes/', method: 'HTML 網頁', terms: APPLE_TERMS },
     ],
     licence: 'actions/runner-images（MIT）；Xcode Cloud release notes 依 Apple 網站使用條款',
     risk: 'high',
-    note: `runner 映像資訊風險低；Xcode Cloud 只取提供的 Xcode 版本。${APPLE_FACTS}`,
+    note: `runner 映像資訊風險低；GitHub 原始檔失敗時改讀 jsDelivr 的公開鏡像（同一份檔案）。Xcode Cloud 只取提供的 Xcode 版本。${APPLE_FACTS}`,
   },
   agpJdk: {
     endpoints: [
@@ -282,10 +283,11 @@ export const SOURCE_REGISTER: Record<SourceKey, SourceRecord> = {
       { url: 'https://registry.npmjs.org/{package}/latest', method: 'API', terms: NPM_TERMS },
       { url: 'https://api.github.com/repos/apache/{repo}/releases', method: 'API', terms: GITHUB_TERMS },
       { url: 'https://raw.githubusercontent.com/apache/{repo}/master/RELEASENOTES.md', method: 'Markdown 檔', terms: APACHE },
+      { url: 'https://cdn.jsdelivr.net/gh/apache/{repo}@master/RELEASENOTES.md', method: 'Markdown 檔', terms: APACHE },
     ],
     licence: 'npm registry 公開 API；Apache Cordova 原始碼與 release notes 依 Apache 2.0；GitHub 服務條款',
     risk: 'low',
-    note: '版本與平台需求為事實資訊；破壞性變更與修正項目摘錄自 Apache 2.0 授權的 release notes',
+    note: '版本與平台需求為事實資訊；破壞性變更與修正項目摘錄自 Apache 2.0 授權的 release notes；GitHub 原始檔失敗時改讀 jsDelivr 的公開鏡像（同一份檔案）',
   },
   security: {
     endpoints: [

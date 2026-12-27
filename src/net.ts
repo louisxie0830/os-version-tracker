@@ -306,6 +306,36 @@ function readBody<T>(body: (res: Response) => Promise<T>) {
 /** GET a successful response's text (the body read, and the slot freed, before it returns) */
 export const fetchText = readBody(res => res.text());
 
+/**
+ * jsDelivr's public mirror of a raw.githubusercontent.com file (the same file, served from its CDN), or null for
+ * any other address: https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path} → cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}
+ */
+export function githubMirror(url: string): string | null {
+  const m = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(url);
+  return m ? `https://cdn.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}` : null;
+}
+
+/**
+ * A GitHub file's text, from jsDelivr's mirror when GitHub fails (its raw host answers 503 for minutes at a
+ * time). The mirror can be a few hours behind, which beats keeping the previous refresh's data; when both
+ * fail, GitHub's error is the one reported
+ */
+export async function fetchGitHubText(url: string, timeoutMs = NETWORK_TIMEOUT_MS, error?: HttpErrorFormat): Promise<string> {
+  try {
+    return await fetchText(url, {}, timeoutMs, error);
+  } catch (first) {
+    const mirror = githubMirror(url);
+    if (!mirror) throw first;
+    try {
+      const text = await fetchText(mirror, {}, timeoutMs, error);
+      console.warn(`[net] ${new URL(url).pathname}: GitHub failed (${(first as Error).message}); read from jsDelivr`);
+      return text;
+    } catch {
+      throw first;
+    }
+  }
+}
+
 /** GET a successful response's bytes */
 export const fetchBytes = readBody(async res => new Uint8Array(await res.arrayBuffer()));
 

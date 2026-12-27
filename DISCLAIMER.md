@@ -1,6 +1,6 @@
 # 免責聲明與智慧財產權聲明
 
-最後更新：2026 年 10 月 17 日 · [English version](DISCLAIMER.en.md)
+最後更新：2026 年 12 月 27 日 · [English version](DISCLAIMER.en.md)
 
 OS Version Tracker（以下稱「本網站」或「本專案」）是由個人（以下稱「作者」）以個人身分維護的非營利開發者參考工具，網址為 <https://louisxie0830.github.io/os-version-tracker/>，原始碼位於 <https://github.com/louisxie0830/os-version-tracker>。本網站自動彙整公開資訊，協助 iOS 與 Android 開發者掌握系統版本、開發工具、上架規定與相容性。使用本網站、API 或本專案前，請先閱讀以下內容。
 
@@ -42,7 +42,7 @@ OS Version Tracker（以下稱「本網站」或「本專案」）是由個人�
 | 資安 | www.cisa.gov（CISA KEV）、GitHub Advisory Database（api.github.com）、api.first.org（FIRST EPSS 評分）、www.fisac.tw（F-ISAC 最新公開情資清單及 TLP WHITE/CLEAR 通報的標題、時間、來源與最新線索）、chromereleases.googleblog.com（Chrome 穩定版安全性更新）、security.samsungmobile.com（Samsung 每月安全性更新）、www.mediatek.com（MediaTek 晶片安全公告）、api.github.com（OWASP MASVS 版本） |
 | 第三方彙整 | xcodereleases.com、endoflife.date |
 | 版本與品牌占比 | StatCounter Global Stats（gs.statcounter.com） |
-| 社群與開源專案 | GitHub（api.github.com、raw.githubusercontent.com、github.com）、Stack Exchange API（api.stackexchange.com） |
+| 社群與開源專案 | GitHub（api.github.com、raw.githubusercontent.com、github.com）、jsDelivr（cdn.jsdelivr.net，GitHub 原始檔暫時無法讀取時改讀的同一份檔案公開鏡像）、Stack Exchange API（api.stackexchange.com） |
 
 各來源的特別說明：
 
@@ -103,8 +103,6 @@ OS Version Tracker（以下稱「本網站」或「本專案」）是由個人�
 - **不使用 Cookie、不載入任何第三方程式、字型、廣告或分析追蹤工具，也不蒐集網站訪客的個人資料。**
 - 你的瀏覽器只會向本網站本身請求頁面與資料檔（例如 `notifications.json`）；點擊外部連結時才會前往該網站。
 - 下列資料**只儲存在你瀏覽器的 localStorage**，不會傳送到任何伺服器，可隨時透過清除網站資料刪除：
-  - 資安事件個人追蹤、Android 元件修補對照與 OWASP MASVS 驗證紀錄；可由使用者匯出與匯入備份。
-  - 使用者匯入的套件清單與 OSV 掃描結果僅在本次頁面記憶體解析，不會自動儲存、上傳或送往第三方查詢。個人紀錄不包含於公開 JSON API。
   - `theme`：你選擇的淺色或深色模式（沒有選擇時跟隨系統設定）
   - `seen-items`：上次造訪看過的項目（用於「新」標示）
   - `notif-known`、`notif-read`：通知中心已知與已讀的項目

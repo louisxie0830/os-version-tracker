@@ -200,8 +200,9 @@
 - 授權或條款：actions/runner-images（MIT）；Xcode Cloud release notes 依 Apple 網站使用條款
 - 端點：
   - Markdown 檔 `https://raw.githubusercontent.com/actions/runner-images/main/README.md`（條款：<https://github.com/actions/runner-images/blob/main/LICENSE>）
+  - Markdown 檔 `https://cdn.jsdelivr.net/gh/actions/runner-images@main/README.md`（條款：<https://github.com/actions/runner-images/blob/main/LICENSE>）
   - HTML 網頁 `https://developer.apple.com/xcode-cloud/release-notes/`（條款：<https://www.apple.com/legal/internet-services/terms/site.html>）
-- 說明：runner 映像資訊風險低；Xcode Cloud 只取提供的 Xcode 版本。只取版本、日期與規定名稱等事實資訊並附原始連結
+- 說明：runner 映像資訊風險低；GitHub 原始檔失敗時改讀 jsDelivr 的公開鏡像（同一份檔案）。Xcode Cloud 只取提供的 Xcode 版本。只取版本、日期與規定名稱等事實資訊並附原始連結
 
 ### `agpJdk`：AGP 各版本 release notes
 
@@ -275,7 +276,8 @@
   - API `https://registry.npmjs.org/{package}/latest`（條款：<https://docs.npmjs.com/policies/terms>）
   - API `https://api.github.com/repos/apache/{repo}/releases`（條款：<https://docs.github.com/site-policy/github-terms/github-terms-of-service>）
   - Markdown 檔 `https://raw.githubusercontent.com/apache/{repo}/master/RELEASENOTES.md`（條款：<https://www.apache.org/licenses/LICENSE-2.0>）
-- 說明：版本與平台需求為事實資訊；破壞性變更與修正項目摘錄自 Apache 2.0 授權的 release notes
+  - Markdown 檔 `https://cdn.jsdelivr.net/gh/apache/{repo}@master/RELEASENOTES.md`（條款：<https://www.apache.org/licenses/LICENSE-2.0>）
+- 說明：版本與平台需求為事實資訊；破壞性變更與修正項目摘錄自 Apache 2.0 授權的 release notes；GitHub 原始檔失敗時改讀 jsDelivr 的公開鏡像（同一份檔案）
 
 ### `security`：Apple 安全性更新 · Android 與 Pixel 安全性公告 · Chrome Releases · Samsung · MediaTek · CISA KEV · GitHub Advisory Database
 

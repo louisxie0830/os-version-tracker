@@ -1,6 +1,6 @@
 # Disclaimer and Intellectual Property Notice
 
-Last updated: October 17, 2026 · [中文版](DISCLAIMER.md)
+Last updated: December 27, 2026 · [中文版](DISCLAIMER.md)
 
 OS Version Tracker (the "Site" or the "Project") is a non-commercial reference tool for developers, maintained by an individual (the "author") in a personal capacity. The Site is available at <https://louisxie0830.github.io/os-version-tracker/> and its source code at <https://github.com/louisxie0830/os-version-tracker>. It automatically aggregates public information to help iOS and Android developers keep track of OS versions, developer tools, app store requirements and compatibility. Please read the following before using the Site, its API or the Project.
 
@@ -44,7 +44,7 @@ How the Site collects data: it reads only public pages, feeds and APIs that requ
 | Security | www.cisa.gov (CISA KEV), the GitHub Advisory Database (api.github.com), api.first.org (FIRST EPSS scores), www.fisac.tw (F-ISAC's latest public list and the titles, dates, sources and latest indicators in TLP WHITE/CLEAR notices), chromereleases.googleblog.com (Chrome stable security updates), security.samsungmobile.com (Samsung monthly security updates), www.mediatek.com (MediaTek chipset security bulletins), api.github.com (OWASP MASVS releases) |
 | Third-party aggregators | xcodereleases.com, endoflife.date |
 | Version and brand market share | StatCounter Global Stats (gs.statcounter.com) |
-| Community and open-source projects | GitHub (api.github.com, raw.githubusercontent.com, github.com), Stack Exchange API (api.stackexchange.com) |
+| Community and open-source projects | GitHub (api.github.com, raw.githubusercontent.com, github.com), jsDelivr (cdn.jsdelivr.net, the public mirror of the same GitHub files, read when GitHub is temporarily unavailable), Stack Exchange API (api.stackexchange.com) |
 
 Notes on specific sources:
 
@@ -105,8 +105,6 @@ Open-source packages used by the Project are used under their own licenses and r
 - **It sets no cookies, loads no third-party scripts, fonts, ads or analytics, and collects no personal data about its visitors.**
 - Your browser only requests pages and data files from the Site itself (for example `notifications.json`); you visit external websites only when you click their links.
 - The following data is **stored only in your browser's localStorage**, is never sent to any server, and can be deleted at any time by clearing the site's data:
-  - Personal security case tracking, Android component patch comparisons and OWASP MASVS verification records; users can export and import backups.
-  - Imported package inventories and OSV scan results are parsed only in the current page's memory. They are not automatically persisted, uploaded, or sent to third-party services. Personal records are excluded from the public JSON APIs.
   - `theme`: the light or dark mode you picked (follows your system setting when you haven't)
   - `seen-items`: items seen on your previous visit (used for the "new" marker)
   - `notif-known`, `notif-read`: items known to and read in the notification center

@@ -1,4 +1,4 @@
-import { fetchJson, fetchText, githubHeaders, NETWORK_TIMEOUT_MS } from '../net.js';
+import { fetchGitHubText, fetchJson, githubHeaders, NETWORK_TIMEOUT_MS } from '../net.js';
 import { settleSources } from './settle.js';
 import { compareVersions } from '../versions.js';
 import { dayOf } from '../taipei-date.js';
@@ -129,7 +129,7 @@ async function fetchPlatform({ name, platform }: typeof CORDOVA_PLATFORMS[number
   // /latest is a few KB; the full package document is several MB
   const manifest = await json<{ version: string; engines?: { node?: string } }>(`https://registry.npmjs.org/${name}/latest`);
 
-  const notesText = await fetchText(`https://raw.githubusercontent.com/apache/${name}/master/RELEASENOTES.md`, {}, NETWORK_TIMEOUT_MS, status => `RELEASENOTES.md HTTP ${status}`);
+  const notesText = await fetchGitHubText(`https://raw.githubusercontent.com/apache/${name}/master/RELEASENOTES.md`, NETWORK_TIMEOUT_MS, status => `RELEASENOTES.md HTTP ${status}`);
   const notes = summarizeReleaseNotes(notesText, manifest.version);
 
   // Release date is a nice-to-have; GitHub's unauthenticated API allows 60 requests an hour
