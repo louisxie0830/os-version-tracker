@@ -4,7 +4,7 @@ import { esc, renderActions } from './render-actions.js';
 import { CONTENT_SECURITY_POLICY } from './security-headers.js';
 import { renderBanksSection } from './render-banks.js';
 import { renderSources, renderTiles, THEME_TOGGLE } from './render-common.js';
-import { renderApiSection, renderLegalSection, renderNewsSection, renderPrivacySection } from './render-docs.js';
+import { renderLegalSection, renderNewsSection, renderPrivacySection } from './render-docs.js';
 import { renderFeed, renderFilterRail, renderNow, renderSnapshotRail } from './render-feed.js';
 import { androidTiles, iOSTiles, renderAppleStatus, renderPlatformSection, renderVersionDistribution } from './render-platforms.js';
 import { renderCompatSection, renderDeadlinesSection } from './render-schedule.js';
@@ -118,7 +118,7 @@ export function renderHTML(data: AllVersions, options: RenderOptions = {}): stri
           <div class="notif-status">
             <p data-notif-summary role="status"></p>
             <p data-notif-updated></p>
-            <p>今天依台灣收錄日期篩選，與 API 今日通知相同；紅色數字是此裝置的總未讀數。</p>
+            <p>今天依台灣收錄日期篩選；紅色數字是此裝置的總未讀數。</p>
             <div class="notif-views"><button type="button" class="notif-link" data-notif-view="today" aria-pressed="true">今天收錄</button><button type="button" class="notif-link" data-notif-view="recent" aria-pressed="false">最近通知</button></div>
           </div>
           <ul class="notif-list" id="notif-list" data-notif-list></ul>
@@ -176,8 +176,6 @@ export function renderHTML(data: AllVersions, options: RenderOptions = {}): stri
       ${section('BanksSection', () => renderBanksSection(data))}
 
       ${section('PrivacySection', () => renderPrivacySection(data))}
-
-      ${renderApiSection(data, refresh)}
 
       ${renderLegalSection()}
     </main>

@@ -94,7 +94,7 @@ test('the page renders every section and no active-scheme links', async () => {
   const page = await get('/');
   assert.equal(page.status, 200);
   assert.match(page.type, /text\/html/);
-  for (const id of ['now', 'feed', 'subscribe', 'crashes', 'ios', 'android', 'compat', 'deadlines', 'banks', 'privacy', 'api', 'legal']) {
+  for (const id of ['now', 'feed', 'subscribe', 'crashes', 'ios', 'android', 'compat', 'deadlines', 'banks', 'privacy', 'legal']) {
     assert.ok(page.body.includes(`id="${id}"`), id);
   }
   assert.ok(!/href="\s*(javascript|data|vbscript):/i.test(page.body));

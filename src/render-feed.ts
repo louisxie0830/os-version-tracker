@@ -89,7 +89,7 @@ export function renderFeed(data: AllVersions): string {
 const SECTION_LINKS: Array<[string, string]> = [
   ['now', '待處理'], ['feed', '最新動態'], ['security', '資安'], ['crashes', '閃退'], ['cordova', 'Cordova'], ['frameworks', 'RN · Flutter'],
   ['news', '新聞'], ['trends', '趨勢'], ['ios', 'iOS'], ['android', 'Android'], ['compat', '相容性'], ['deadlines', '上架規定'],
-  ['banks', '銀行 App'], ['privacy', '隱私規範'], ['api', 'API'], ['legal', '免責聲明'],
+  ['banks', '銀行 App'], ['privacy', '隱私規範'], ['legal', '免責聲明'],
 ];
 
 export function renderFilterRail(): string {

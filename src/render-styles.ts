@@ -694,7 +694,6 @@ a.case-count:hover { text-decoration: underline; }
 .chart-table { margin-top: 8px; font-size: 0.8125rem; }
 .chart-table summary { cursor: pointer; color: var(--muted); width: fit-content; }
 .chart-table .table-wrap { margin-top: 8px; }
-.api-code { margin: 0; padding: 12px 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-2); font-family: var(--mono); font-size: 0.78125rem; line-height: 1.6; white-space: pre; }
 .trend-insight { margin: 8px 0 0; font-size: 0.8125rem; color: var(--muted); }
 
 /* Crashes */

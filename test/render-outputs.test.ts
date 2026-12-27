@@ -8,7 +8,7 @@ import type { FrameworkInfo } from '../src/fetchers/frameworks.ts';
 import { buildNowCards, nowHref } from '../src/now.ts';
 import { renderFrameworksSection } from '../src/render-frameworks.ts';
 import { renderSnapshotRail } from '../src/render-feed.ts';
-import { renderApiSection, renderNewsSection } from '../src/render-docs.ts';
+import { renderNewsSection } from '../src/render-docs.ts';
 import { toTrackedItems } from '../src/changes.ts';
 import { taipeiToday } from '../src/taipei-date.ts';
 import { renderCordovaSection, renderCrashesSection, renderSecuritySection } from '../src/render-security.ts';
@@ -380,14 +380,6 @@ test('the next deadline counts from an extension still ahead, not the passed ori
   const html = renderSnapshotRail({ ...snapshot, timeline } as AllVersions);
   assert.match(html, /<span class="next-days">6<small>天<\/small><\/span>/);
   assert.match(html, /targetSdk 36（已申請延長者的期限）/);
-});
-
-test('the API table gives every file a size, the older all-in-one files included', () => {
-  const html = renderApiSection(snapshot, '每天約 2 次');
-  for (const file of ['api.json', 'notifications.json', 'feed.xml', 'calendar.ics', 'health.json']) {
-    const row = html.slice(html.indexOf(`<code>${file}</code>`));
-    assert.match(row.slice(0, row.indexOf('</tr>')), /data-label="大小">\d+ KB</, file);
-  }
 });
 
 test('the Flutter card lists recent breaking changes, each linking to its migration guide; none listed, no block', () => {

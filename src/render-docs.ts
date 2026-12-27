@@ -1,87 +1,12 @@
 import { REPO_BLOB } from './source-registry.js';
-import { API_ENDPOINTS, API_VERSION, buildApiFiles, legacyApiJson } from './api.js';
-import { buildCalendar } from './calendar.js';
-import { buildAtomFeed, buildNotificationsJson, type TrackedItem } from './changes.js';
-import { SITE_URL, type AllVersions } from './fetch-all.js';
+import type { AllVersions } from './fetch-all.js';
 import { displayDate, esc, externalLink } from './render-actions.js';
 import { platformClass, renderChoiceChips, renderSources } from './render-common.js';
-import { KIND_LABEL } from './render-feed.js';
 
-/** Reference sections: developer news, privacy rules, API docs and the legal notice. */
+/** Reference sections: developer news, privacy rules and the legal notice. */
 
 
 /** Key points on the page; the full terms live in DISCLAIMER.md / DISCLAIMER.en.md in the repository */
-const LEGACY_ENDPOINTS: Array<[string, string]> = [
-  ['api.json', '所有資料一次取得（舊格式：資料直接放在最上層，欄位只增不減；同樣附 license、termsUrl、attribution）'],
-  ['notifications.json', '通知中心使用的新項目清單'],
-  ['feed.xml', 'Atom feed：新的規定、公告、資安與銀行 App 版本調整'],
-  ['calendar.ics', '上架期限行事曆（iCalendar，可訂閱）'],
-  ['health.json', '這次建置的狀態與成功的資料來源數'],
-];
-
-export function renderApiSection(data: AllVersions, refresh: string): string {
-  const files = buildApiFiles(data, SITE_URL);
-  const size = (path: string) => {
-    const body = files.get(path);
-    return body ? `${Math.max(1, Math.round(Buffer.byteLength(body) / 1024))} KB` : '—';
-  };
-  // The other files, built the same way the static build writes them (health.json is a few dozen bytes)
-  const kb = (body: string) => `${Math.max(1, Math.round(Buffer.byteLength(body) / 1024))} KB`;
-  const legacySize = (path: string): string => {
-    if (path === 'api.json') return kb(JSON.stringify(legacyApiJson(data, SITE_URL)));
-    if (path === 'notifications.json') return kb(buildNotificationsJson(data.tracked, data.cachedAt));
-    if (path === 'feed.xml') return kb(buildAtomFeed(data.tracked, SITE_URL, data.cachedAt));
-    if (path === 'calendar.ics') return kb(buildCalendar(data.timeline, SITE_URL));
-    return '1 KB';
-  };
-  const row = (path: string, text: string, kb: string) => `<tr>
-      <td class="row-title" data-label="端點"><a href="${esc(path)}"><code>${esc(path)}</code></a></td>
-      <td class="wrap-cell" data-label="內容">${esc(text)}</td>
-      <td class="nowrap" data-label="大小">${esc(kb)}</td>
-    </tr>`;
-  const example = JSON.stringify({
-    apiVersion: API_VERSION,
-    updatedAt: data.cachedAt,
-    sources: { ios: { label: '…', url: '…', fetchedAt: data.cachedAt, ok: true } },
-    data: { '…': '…' },
-  }, null, 2);
-  return `<section class="panel" id="api">
-    <h2>API</h2>
-    <p class="table-note">網站上的資料都可以用 JSON 取得：免金鑰、可跨網域讀取（CORS），隨網站${refresh}更新。都是靜態檔案，不支援查詢參數，請依主題選擇端點。完整清單與各資料來源的狀態見 <a href="api/index.json"><code>api/index.json</code></a>。</p>
-
-    <h3 class="subhead">主題端點</h3>
-    <div class="table-wrap"><table class="compat-table stack-on-mobile">
-      <thead><tr><th>端點</th><th>內容</th><th>大小</th></tr></thead>
-      <tbody data-search-rows>${row('api/index.json', '所有端點的清單與說明，以及每個資料來源的抓取狀態', size('api/index.json'))}${API_ENDPOINTS.map(e => row(e.path, e.description, size(e.path))).join('')}</tbody>
-    </table></div>
-
-    <h3 class="subhead">回傳格式</h3>
-    <p class="table-note">每個主題端點的外層都相同。<code>sources</code> 列出相關資料來源，<code>ok: false</code> 表示該來源這次抓取失敗、<code>data</code> 可能不完整；<code>apiVersion</code> 只在格式有不相容的修改時才會增加。</p>
-    <pre class="api-code" tabindex="0" role="region" aria-label="回應格式範例"><code>${esc(example)}</code></pre>
-
-    <h3 class="subhead">其他檔案</h3>
-    <div class="table-wrap"><table class="compat-table stack-on-mobile">
-      <thead><tr><th>端點</th><th>內容</th><th>大小</th></tr></thead>
-      <tbody data-search-rows>${LEGACY_ENDPOINTS.map(([path, text]) => row(path, text, legacySize(path))).join('')}</tbody>
-    </table></div>
-
-    <h3 class="subhead">動態項目的類型（kind）</h3>
-    <p class="table-note"><code>api/feed.json</code>、<code>notifications.json</code>、<code>feed.xml</code> 的每個項目都有 <code>kind</code>。之後可能會增加新的值，<strong>遇到不認得的值請略過</strong>，不要當成錯誤。</p>
-    <div class="table-wrap"><table class="compat-table stack-on-mobile">
-      <thead><tr><th>kind</th><th>意思</th></tr></thead>
-      <tbody data-search-rows>${(Object.entries(KIND_LABEL) as Array<[TrackedItem['kind'], string]>).map(([kind, label]) => `<tr><td class="row-title" data-label="kind"><code>${esc(kind)}</code></td><td data-label="意思">${esc(label)}</td></tr>`).join('')}</tbody>
-    </table></div>
-
-    <h3 class="subhead">範例</h3>
-    <pre class="api-code" tabindex="0" role="region" aria-label="指令範例"><code>${esc(`curl -s ${SITE_URL}/api/versions.json | jq '.data.ios[0].version'
-
-const res = await fetch('${SITE_URL}/api/now.json');
-const { updatedAt, data } = await res.json();`)}</code></pre>
-
-    <p class="table-note mt-12">使用須知：每個回應都附 <code>license</code>、<code>termsUrl</code> 與 <code>attribution</code>（各來源的授權、條款與須標示的來源或作者），轉用資料時請一併保留。版本與品牌占比來自 StatCounter（CC BY-SA 3.0），社群討論來自 Stack Overflow（CC BY-SA，須標示原作者），資安公告含 GitHub Advisory Database（CC BY 4.0）；銀行與 App 名稱已部分遮罩。各來源細節見<a href="legal/sources/">資料來源合規清冊</a>，其餘見<a href="legal/">免責聲明</a>。</p>
-  </section>`;
-}
-
 export function renderLegalSection(): string {
   return `<section class="panel" id="legal">
     <h2>免責聲明 · Disclaimer</h2>
