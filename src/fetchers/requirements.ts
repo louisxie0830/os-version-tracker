@@ -427,7 +427,9 @@ export function parsePlayPolicyDeadlines(html: string): Deadline[] {
   // location): each titled with the policy it introduces or updates ("Contacts Permissions policy")
   return deadlines.map(d => {
     if (deadlines.filter(o => o.title === d.title).length < 2) return d;
-    const topic = d.detail.match(/\b([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)* policy)\b/)?.[1];
+    // …or the subject the description opens with ("Local Network Permission: This permission is restricted…")
+    const topic = d.detail.match(/\b([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)* policy)\b/)?.[1]
+      ?? d.detail.match(/^([A-Z][A-Za-z]*(?: [A-Za-z][A-Za-z]*){0,5}):\s/)?.[1];
     return topic ? { ...d, title: `${d.title}（${topic}）` } : d;
   });
 }

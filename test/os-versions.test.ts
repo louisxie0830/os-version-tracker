@@ -19,6 +19,14 @@ test('parseAppleAssetCatalog picks the newest iPhone build, comparing versions n
   assert.throws(() => parseAppleAssetCatalog({ PublicAssetSets: {}, AssetSets: {} }), /No iOS versions/);
 });
 
+test('parseAppleAssetCatalog: of two builds of one version, the one most iPhones get, in either order', () => {
+  const most = { ProductVersion: '27.3.1', Build: '24C101', PostingDate: '2026-12-21', SupportedDevices: ['iPhone17,1', 'iPhone17,2', 'iPhone16,1', 'iPhone16,2'] };
+  const some = { ProductVersion: '27.3.1', Build: '24C6101', PostingDate: '2026-12-21', SupportedDevices: ['iPhone18,1', 'iPhone18,2', 'iPhone18,3'] };
+  for (const iOS of [[some, most], [most, some]]) {
+    assert.equal(parseAppleAssetCatalog({ PublicAssetSets: { iOS }, AssetSets: {} }).build, '24C101');
+  }
+});
+
 test('parseStableReleaseFeed takes the highest stable version, not the first item', () => {
   const v = parseStableReleaseFeed([
     { title: 'iOS 18.7.10 (22H300)', pubDate: 'Tue, 13 Oct 2026 17:00:00 GMT' },

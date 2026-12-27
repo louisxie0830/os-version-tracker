@@ -363,3 +363,12 @@ test('Optional Play parse errors keep valid policies, but a broken primary table
   primary = GARBAGE_HTML;
   await assert.rejects(fetchPlayPolicyDeadlines(), /table not found/);
 });
+
+test('Play policy: two changes under one policy, each opening with its subject, are titled apart', () => {
+  const row = (subject: string) => `<tr><td>2027-08-25</td><td><strong>Permissions and APIs that Access Sensitive Information</strong> ${subject}: This permission is restricted to apps that need it for core functionality. Announced 2026-10-01</td><td></td></tr>`;
+  const html = `<table><tr><th>Deadline</th><th>Change</th><th>Resources</th></tr>${row('Local Network Permission')}${row('Manage Contacts Permission')}</table>`;
+  assert.deepEqual(parsePlayPolicyDeadlines(html).map(d => d.title), [
+    'Play 政策：Permissions and APIs that Access Sensitive Information（Local Network Permission）',
+    'Play 政策：Permissions and APIs that Access Sensitive Information（Manage Contacts Permission）',
+  ]);
+});
