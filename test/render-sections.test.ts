@@ -334,3 +334,9 @@ test('App release events never appear as minimum OS adjustments', () => {
   assert.match(html, /近 90 天沒有 App 調整最低版本/);
   assert.doesNotMatch(html, /bank-change is-up|原 1\.3\.0/);
 });
+
+test('a bank listing carried over from an earlier read says so, with the date', () => {
+  const html = renderBanksSection(data({ twBanks: [app('甲', '18.0', '10', { android: { minOs: '10', version: '2.0', updated: '2026-12-20', url: 'https://play.google.com/store/apps/details?id=x', staleFrom: '2026-12-26T21:43:00Z' } })] }));
+  assert.match(html, /商店暫時無法讀取，沿用 .*12.*26.* 的資料/);
+  assert.doesNotMatch(renderBanksSection(data({ twBanks: [app('甲', '18.0', '10')] })), /暫時無法讀取/);
+});

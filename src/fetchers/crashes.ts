@@ -3,6 +3,7 @@ import { compareVersions } from '../versions.js';
 import { settleSources } from './settle.js';
 import { fetchJson, githubHeaders, NETWORK_TIMEOUT_MS as TIMEOUT_MS } from '../net.js';
 import { inlineText } from './docc.js';
+import { partFailed } from '../partial.js';
 
 export interface CrashItem {
   platform: 'iOS' | 'Android' | '跨平台';
@@ -110,8 +111,8 @@ export async function fetchAppleCrashes(iosMajor: string, xcodeNotesUrl?: string
     tasks.push(fetchDocJson(xcodePath)
       .then(page => parseAppleReleaseNotes(page, xcodeNotesUrl!, 'iOS', 'Xcode release notes'))
       .catch(err => {
-        // The iOS notes still count; the missing Xcode part is logged rather than lost silently
-        console.warn(`[crashes] Xcode release notes failed (${(err as Error).message})`);
+        // The iOS notes still count; the missing Xcode part is reported rather than lost silently
+        partFailed('crashes', 'Xcode 版本說明', err);
         return [];
       }));
   }

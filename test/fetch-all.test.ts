@@ -404,3 +404,39 @@ test('the published data has no repeats: entries a source lists twice are remove
   await clean.run();
   assert.deepEqual(lastRefreshDiagnostics().duplicates, [], 'the snapshot itself has no repeats');
 });
+
+test('a page of a source that failed is reported, and its last good deadlines come back while the rest stays fresh', async () => {
+  const { partFailed } = await import('../src/partial.ts');
+  const policy = (title: string, url: string) => ({ platform: 'Android' as const, date: '2027-08-31', title, detail: 'x', source: 'Play', url });
+  const PAGE = 'https://support.google.com/quality';
+  const previous = [policy('Old policy', 'https://support.google.com/table'), policy('Quality rule', PAGE)];
+  const { calls, run } = harness({
+    playPolicy: async () => {
+      partFailed('playPolicy', '技術品質規定頁', new Error('HTTP 503'), (d: { url: string }) => d.url === PAGE);
+      return [policy('New policy', 'https://support.google.com/table')];
+    },
+    // Reported, nothing to put back
+    android: async () => { partFailed('android', 'QPR Beta 版本索引', new Error('timeout')); return snap.android; },
+  }, {
+    lastGood: (<T>(key: string) => (key === 'playPolicy' ? { fetchedAt: NOW.toISOString(), value: previous as unknown as T } : undefined)) as RefreshDeps['lastGood'],
+  });
+  const data = await run();
+  const titles = data.timeline.filter(t => t.platform === 'Android').map(t => t.title);
+  assert.ok(titles.includes('New policy') && titles.includes('Quality rule'), 'fresh items, plus the failed page\'s last good one');
+  assert.ok(!titles.includes('Old policy'), 'the rest is this refresh\'s, not the previous one');
+  assert.equal(data.sources.playPolicy.ok, true);
+  assert.deepEqual(lastRefreshDiagnostics().quality.playPolicy, ['技術品質規定頁暫時無法取得（HTTP 503）', '已沿用上次的 1 筆']);
+  assert.deepEqual(lastRefreshDiagnostics().quality.android, ['QPR Beta 版本索引暫時無法取得（timeout）']);
+  assert.ok(calls.quality.some(q => q.source === 'playPolicy' && q.problems.length === 2));
+});
+
+test('a bank app\'s store page failing keeps its last listing, also when it fails again in the next refresh', async () => {
+  await harness().run(); // remembers the full list
+  const failing = RAW_BANKS.map((b, i) => (i === 0 ? { ...b, android: undefined } : b));
+  for (let round = 0; round < 2; round++) {
+    const data = await harness({ twBanks: async () => failing }).run();
+    assert.equal(data.twBanks[0].android?.minOs, RAW_BANKS[0].android?.minOs, `round ${round + 1}`);
+    assert.ok(data.twBanks[0].android?.staleFrom);
+    assert.ok(lastRefreshDiagnostics().quality.twBanks?.some(p => /已沿用上次的商店資料：Google Play /.test(p)));
+  }
+});

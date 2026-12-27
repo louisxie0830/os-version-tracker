@@ -156,3 +156,26 @@ test('the finding tables carry only their first rows; the rest come from the sec
   assert.deepEqual(payload.findings.find(f => f.id === 'GHSA-test-0')?.epss, { score: 0.5, percentile: 0.9, date: '2026-11-02' });
   assert.doesNotMatch(html, /data-security-finding-options|<option value="GHSA-test-/, 'no tracking choices');
 });
+
+test('an advisory page that failed keeps the details read from it before; one never read stays partial', async () => {
+  resetLastGood();
+  const URL1 = 'https://support.apple.com/1', URL2 = 'https://support.apple.com/2';
+  const read = { name: 'iOS 27.1', url: URL1, date: '2026-11-18', exploited: ['CVE-2026-1'], cves: 12, findings: [{ cve: 'CVE-2026-1' }], detailStatus: 'ok' as const };
+  const quiet = { android: async () => [], exploited: async () => [], advisories: async () => [] };
+  await fetchSecurityReport({ ...quiet, apple: async () => [read] as never }, at);
+  // The page fails next time; the list row still comes through (with a renamed title)
+  const later = new Date(at.getTime() + 3_600_000);
+  const next = await fetchSecurityReport({ ...quiet, apple: async () => [{ name: 'iOS 27.1 (renamed)', url: URL1, date: '2026-11-18', exploited: [], detailStatus: 'failed' }] as never }, later);
+  const row = next.apple[0] as typeof read & { detailFrom?: string };
+  assert.equal(row.name, 'iOS 27.1 (renamed)', 'the list fields are this refresh\'s');
+  assert.equal(row.cves, 12);
+  assert.deepEqual(row.exploited, ['CVE-2026-1']);
+  assert.equal(row.detailStatus, 'ok');
+  assert.equal(row.detailFrom, at.toISOString());
+  const state = next.subsources!.find(s => s.id === 'apple')!;
+  assert.equal(state.status, 'ok');
+  assert.match(state.error ?? '', /1 則公告內文這次未取得，沿用先前讀到的內容/);
+  // A page never read before has nothing to put back
+  const third = await fetchSecurityReport({ ...quiet, apple: async () => [{ name: 'iOS 27.2', url: URL2, date: '2026-11-20', exploited: [], detailStatus: 'failed' }] as never }, new Date(later.getTime() + 1000));
+  assert.equal(third.subsources!.find(s => s.id === 'apple')!.status, 'partial');
+});

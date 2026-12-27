@@ -386,16 +386,38 @@ const SECURITY_DEPS: SecurityReportDeps = {
   mediatek: () => fetchMediatekBulletins(),
 };
 
+/**
+ * Rows whose page failed this time (an advisory or bulletin left unread) with that page's details from the last
+ * good result, the same page by its URL: CVEs, findings and exploited notes stay on the page instead of going
+ * blank. Marked `detailFrom` with when they were read; a row read before only in part is left as it is.
+ */
+export function restoreDetails<T>(rows: T[], previous: { value: unknown[]; fetchedAt: string } | undefined): T[] {
+  if (!previous?.value.length) return rows;
+  type Row = { url?: string; detailStatus?: string; detailFrom?: string };
+  const read = new Map((previous.value as Row[]).filter(r => r?.url && r.detailStatus === 'ok').map(r => [r.url!, r]));
+  return rows.map(row => {
+    const r = row as Row | null;
+    if (!r?.url || !['failed', 'pending'].includes(r.detailStatus ?? '')) return row;
+    const before = read.get(r.url);
+    // This refresh's list fields (title, date) stand; the details come from before
+    return before ? { ...before, ...Object.fromEntries(Object.entries(r).filter(([k, v]) => v !== undefined && !(Array.isArray(v) && !v.length) && k !== 'detailStatus')), detailStatus: 'ok', detailFrom: before.detailFrom ?? previous.fetchedAt } as T : row;
+  });
+}
+
 /** Partial results are kept; throws only when every source failed */
 export async function fetchSecurityReport(deps: SecurityReportDeps = SECURITY_DEPS, now = new Date()): Promise<SecurityReport> {
   const states: SecuritySourceState[] = [];
   async function read<T extends unknown[]>(id: string, label: string, url: string, run: () => Promise<T>): Promise<T> {
     const previous = lastGood<T>(`security:${id}`, now);
     try {
-      const value = await run();
-      const incomplete = value.some(row => ['failed', 'pending'].includes((row as { detailStatus?: string } | null)?.detailStatus ?? ''));
+      const value = restoreDetails(await run(), previous) as T;
+      const unread = (row: unknown) => ['failed', 'pending'].includes((row as { detailStatus?: string } | null)?.detailStatus ?? '');
+      const incomplete = value.some(unread);
+      const restored = value.filter(row => (row as { detailFrom?: string } | null)?.detailFrom).length;
+      // Pages read before and put back count as read (an advisory rarely changes once out); the note says so
+      const note = incomplete ? '部分公告內文未取得，受影響與修補資訊可能不完整' : restored ? `${restored} 則公告內文這次未取得，沿用先前讀到的內容` : undefined;
       states.push({ id, label, url, status: incomplete ? 'partial' : 'ok', checkedAt: now.toISOString(), count: value.length,
-        lastSuccessAt: incomplete ? previous?.fetchedAt : now.toISOString(), ...(incomplete ? { error: '部分公告內文未取得，受影響與修補資訊可能不完整' } : {}) });
+        lastSuccessAt: incomplete ? previous?.fetchedAt : now.toISOString(), ...(note ? { error: note } : {}) });
       if (!incomplete) rememberGood(`security:${id}`, value, now);
       return value;
     } catch (err) {

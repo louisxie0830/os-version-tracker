@@ -1,6 +1,6 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bankFieldGaps, dataQualityProblems } from '../src/quality.ts';
+import { bankFieldGaps, dataQualityProblems, restoreBankListings } from '../src/quality.ts';
 import { checkCountNotDropped, resetHistoryState, ROLLBACK_ACCEPT_AFTER } from '../src/history.ts';
 import type { TaiwanBankApp, TaiwanBankAppEntry } from '../src/fetchers/tw-banks.ts';
 
@@ -81,4 +81,25 @@ test('dataQualityProblems: only successful sources are checked, each reported ev
   const result = run(new Set(['twBanks']), 2);
   assert.deepEqual([...result.keys()], ['twBanks'], 'failed devNews is skipped');
   assert.deepEqual(result.get('twBanks'), ['ios.version 有 1/10 個 App 缺值：id100', 'twBanks.apps：筆數從 10 掉到 2（第 1/3 次；連續 3 次就視為正常）']);
+});
+
+test('restoreBankListings: a store listing that failed comes back from the last good result, matched by store id and marked', () => {
+  const NOW = new Date('2026-12-27T12:00:00Z');
+  const previous = [full(0), full(1), full(2)];
+  // App 1's Play page failed; the list is in another order now (an app was added at the front)
+  const current = [full(9), full(0), { ...full(1), android: undefined }, full(2)];
+  const { apps, restored } = restoreBankListings(current, previous, '2026-12-26T21:43:00Z', NOW);
+  assert.deepEqual(restored, ['Google Play com.bank1']);
+  assert.deepEqual(apps[2].android, { ...full(1).android!, staleFrom: '2026-12-26T21:43:00Z' });
+  assert.equal(apps[0], current[0], 'apps that came through are left as they are');
+  // Found by its Play package when its App Store page is the one that failed
+  const viaPlay = restoreBankListings([{ ...full(1), ios: undefined }], previous, '2026-12-26T21:43:00Z', NOW);
+  assert.equal(viaPlay.apps[0].ios?.minOs, '15.0');
+  // Failing again: it keeps the date it was really read, until it's two weeks old
+  const again = restoreBankListings([{ ...full(1), android: undefined }], apps, '2026-12-27T09:43:00Z', NOW);
+  assert.equal(again.apps[0].android?.staleFrom, '2026-12-26T21:43:00Z');
+  const old = restoreBankListings([{ ...full(1), android: undefined }], apps, '', new Date('2027-01-15T00:00:00Z'));
+  assert.deepEqual(old.restored, [], 'let go after 14 days');
+  assert.deepEqual(restoreBankListings(current, undefined, '').restored, []);
+  assert.deepEqual(restoreBankListings([{ ...full(5), android: undefined }], previous, '2026-12-26T21:43:00Z', NOW).restored, [], 'an app with no earlier listing');
 });

@@ -18,10 +18,20 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
 const major = (v: string | undefined) => Number(/(\d+)/.exec(v ?? '')?.[1] ?? NaN);
 const numeric = (v: string) => /(\d+(?:\.\d+)*)/.exec(v)?.[1] ?? '';
 
-/** The version and build the Apple Developer Releases feed posted for iOS ("iOS 27.3.1 (24C101)") */
-function feedReleases(devNews: ConsistencyInput['devNews']): Array<{ version: string; build: string }> {
-  return (devNews ?? []).filter(n => n.source === 'Apple Developer Releases')
-    .flatMap(n => { const m = /^iOS (\d+(?:\.\d+){0,2}) \(([0-9A-Za-z]+)\)$/.exec(n.title.trim()); return m ? [{ version: m[1], build: m[2] }] : []; });
+interface FeedRelease { product: string; version: string; build: string; beta?: string; revision: number }
+
+/**
+ * What the Apple Developer Releases feed posted: "iOS 27.3.1 (24C101)", "iOS 27.4 beta 1 v2 (24D5036l)",
+ * "Xcode 27.3 (27C47)". `beta` is the prerelease as the version table names it ("beta 1": a bare "beta" is the
+ * first), `revision` the re-release ("v2"), newest first among the same beta
+ */
+export function feedReleases(devNews: ConsistencyInput['devNews']): FeedRelease[] {
+  return (devNews ?? []).filter(n => n.source === 'Apple Developer Releases').flatMap(n => {
+    const m = /^(iOS|iPadOS|Xcode|macOS|watchOS|tvOS|visionOS) (\d+(?:\.\d+){0,2})(?: (beta|RC)(?: (\d+))?)?(?: v(\d+))? \(([0-9A-Za-z]+)\)$/.exec(n.title.trim());
+    if (!m) return [];
+    const [, product, version, pre, number, revision, build] = m;
+    return [{ product, version, build, revision: Number(revision ?? 1), ...(pre ? { beta: `${pre} ${number ?? '1'}` } : {}) }];
+  });
 }
 
 export interface ConsistencyResult {
@@ -40,16 +50,28 @@ export function checkConsistency(data: ConsistencyInput, now = new Date()): Cons
   // ---- Versions: two official sources for iOS; betas ahead of the release they lead to
   const iosStable = data.ios.find(v => !v.isBeta);
   const feed = feedReleases(data.devNews);
+  const released = (product: string) => feed.filter(r => r.product === product && !r.beta);
   if (iosStable) {
-    const same = feed.find(r => r.version === iosStable.version);
+    const same = released('iOS').find(r => r.version === iosStable.version);
     if (same && iosStable.build && same.build !== iosStable.build) {
       fixed.push(`iOS ${iosStable.version}：軟體更新目錄的 build ${iosStable.build} 與開發者發布的 ${same.build} 不同，已改用開發者發布`);
       iosStable.build = same.build;
     }
-    const newest = feed.map(r => r.version).sort((a, b) => compareVersions(b, a))[0];
+    const newest = released('iOS').map(r => r.version).sort((a, b) => compareVersions(b, a))[0];
     if (newest && compareVersions(newest, iosStable.version) > 0 && major(newest) === major(iosStable.version)) add('ios', `開發者發布已有 iOS ${newest}，版本表仍是 ${iosStable.version}`);
     for (const beta of data.ios.filter(v => v.isBeta)) {
       if (compareVersions(numeric(beta.version), iosStable.version) <= 0) add('ios', `Beta ${beta.version} 不比正式版 ${iosStable.version} 新，可能是舊資料`);
+    }
+  }
+  // A beta's build: the feed's latest re-release of that beta ("beta 1 v2"), which the version table may lack
+  for (const beta of data.ios.filter(v => v.isBeta)) {
+    const m = /^(\d+(?:\.\d+){0,2}) (beta|RC)(?: (\d+))?$/i.exec(beta.version.trim());
+    if (!m) continue;
+    const label = `${m[2].toLowerCase() === 'rc' ? 'RC' : 'beta'} ${m[3] ?? '1'}`;
+    const post = feed.filter(r => r.product === 'iOS' && r.version === m[1] && r.beta === label).sort((a, b) => b.revision - a.revision)[0];
+    if (post && beta.build !== post.build) {
+      fixed.push(beta.build ? `iOS ${beta.version}：build ${beta.build} 改為開發者發布的最新版 ${post.build}` : `iOS ${beta.version}：補上開發者發布的 build ${post.build}`);
+      beta.build = post.build;
     }
   }
   const androidStable = data.android.find(v => !v.isBeta);
@@ -59,8 +81,35 @@ export function checkConsistency(data: ConsistencyInput, now = new Date()): Cons
     }
   }
 
+  // Android's API level (endoflife.date) against Google's own SDK repository, whose newest stable platform it is
+  const sdk = major(data.androidToolchain?.sdkPlatform?.version);
+  if (androidStable?.apiLevel && sdk && sdk !== Number(androidStable.apiLevel)) {
+    add(sdk > Number(androidStable.apiLevel) ? 'android' : 'androidToolchain', `${androidStable.version} 的 API ${androidStable.apiLevel} 和 Google SDK 套件庫最新正式平台 API ${sdk} 不同`);
+  }
+
   // ---- Toolchains against the versions and tables they belong with
   const xcode = data.iosToolchain?.xcodeStable;
+  // Xcode comes from a third party (xcodereleases.com): Apple's own feed settles the build, and names a newer one
+  if (xcode) {
+    const same = released('Xcode').find(r => r.version === xcode.version);
+    if (same && xcode.build && same.build !== xcode.build) {
+      fixed.push(`Xcode ${xcode.version}：build ${xcode.build} 與開發者發布的 ${same.build} 不同，已改用開發者發布`);
+      xcode.build = same.build;
+    }
+    const newest = released('Xcode').map(r => r.version).sort((a, b) => compareVersions(b, a))[0];
+    if (newest && compareVersions(newest, xcode.version) > 0) add('iosToolchain', `開發者發布已有 Xcode ${newest}，工具版本仍是 ${xcode.version}`);
+  }
+  // Android Studio: the newest stable release the Android Studio blog announced ("Rabbit 3 Patch 1 now available")
+  const studio = data.androidToolchain?.studioStable;
+  const announced = (data.devNews ?? []).filter(n => n.source === 'Android Studio' && ISO_DAY.test(n.date))
+    .map(n => ({ date: n.date, m: /^Android Studio ([A-Z][a-z]+ \d+)(?: (Feature Drop|Patch \d+))? now available$/.exec(n.title.trim()) }))
+    .filter(x => x.m).sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (studio && announced?.m) {
+    const name = studio.name.replace(/\s+/g, ' ');
+    const [, release, patch] = announced.m;
+    const known = name.includes(release) && (!patch || name.includes(patch));
+    if (!known && announced.date > (studio.releaseDate ?? '')) add('androidToolchain', `Android Studio 部落格 ${announced.date} 已發布 ${release}${patch ? ` ${patch}` : ''}，工具版本仍是 ${studio.name}`);
+  }
   if (xcode && data.xcodeSupport.length && !data.xcodeSupport.some(x => x.xcode === xcode.version || compareVersions(x.xcode, xcode.version) > 0)) {
     add('xcodeSupport', `Xcode ${xcode.version} 已發布，相容性表最新只到 ${data.xcodeSupport[0].xcode}`);
   }
@@ -110,6 +159,28 @@ export function checkConsistency(data: ConsistencyInput, now = new Date()): Cons
   staleAfter('devNews', '開發者新聞', (data.devNews ?? []).map(n => n.date), 21);
   staleAfter('appleNews', 'Apple 開發者新聞', data.appleNews.map(n => n.date), 90);
   staleAfter('androidNews', 'Android 開發者新聞', data.androidNews.map(n => n.date), 90);
+  // Sources on a fixed rhythm, quiet past it (with room for a late month): the source stopped being read, or moved
+  const sec = data.security;
+  if (sec) {
+    staleAfter('security', 'Android 安全性公告（每月）', sec.android.map(b => b.published), 45);
+    staleAfter('security', '手機廠商安全性公告（每月）', (sec.vendors ?? []).map(v => v.published), 45);
+    staleAfter('security', 'CISA 已遭利用漏洞清單', (sec.kevArchive ?? sec.exploited).map(e => e.dateAdded), 21);
+    if (sec.chrome?.length) staleAfter('security', 'Chrome 穩定版安全性更新', sec.chrome.map(c => c.published), 30);
+    // Apple lists every release on its security page, even one without published CVEs: the current iOS a few days on
+    const since = iosStable?.releaseDate && ISO_DAY.test(iosStable.releaseDate) ? (now.getTime() - Date.parse(`${iosStable.releaseDate.slice(0, 10)}T00:00:00Z`)) / DAY_MS : 0;
+    const listed = (v: string) => sec.apple.some(r => new RegExp(`\\biOS ${v.replace(/\./g, '\\.')}(?![\\d.])`).test(r.name));
+    if (iosStable && since > 5 && sec.apple.length && !listed(iosStable.version)) add('security', `iOS ${iosStable.version} 發布 ${Math.floor(since)} 天了，Apple 安全性更新清單還沒有它`);
+  }
+  // StatCounter publishes a month's shares early in the next one: two months behind means the data stopped coming
+  const month = (data.osShare as { month?: string } | undefined)?.month;
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    const [y, m] = month.split('-').map(Number);
+    const behind = (now.getUTCFullYear() - y) * 12 + now.getUTCMonth() + 1 - m;
+    if (behind > 2) add('osShare', `版本市佔停在 ${month}，已落後 ${behind} 個月`);
+  }
+  // Apple measures App Store adoption a few times a year
+  const measured = Date.parse(data.iosAdoption?.measuredAt ?? '');
+  if (Number.isFinite(measured) && (now.getTime() - measured) / DAY_MS > 270) add('adoption', `Apple iOS 採用率停在 ${data.iosAdoption!.measuredAt}，已超過 9 個月`);
 
   // ---- Links: every link the page shows must be an http(s) address
   const links: Array<[SourceKey, string | undefined]> = [

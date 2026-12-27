@@ -29,9 +29,10 @@ export interface TaiwanBankApp {
   app: string;
   kind: BankAppKind;
   /** updated: currentVersionReleaseDate from Apple, as a Taipei calendar date (YYYY-MM-DD). */
-  ios?: { minOs: string; version?: string; updated?: string; rating?: number; url: string };
+  /** staleFrom (both stores): the store page failed this time, so this is the listing as last read at that time */
+  ios?: { minOs: string; version?: string; updated?: string; rating?: number; url: string; staleFrom?: string };
   /** targetSdk: the API level the build targets; updated: Play's last-updated timestamp as a Taipei date (YYYY-MM-DD). */
-  android?: { minOs: string; version?: string; updated?: string; targetSdk?: number; rating?: number; url: string };
+  android?: { minOs: string; version?: string; updated?: string; targetSdk?: number; rating?: number; url: string; staleFrom?: string };
 }
 
 /**

@@ -10,6 +10,39 @@ import { checkCountNotDropped } from './history.js';
  * source's last good result where there is one (fetch-all.ts). Either way the problems go to their own alert.
  */
 
+/**
+ * A store listing that failed this time (one app's page timed out) filled from the last good result, marked
+ * `staleFrom` with when that was read: the app keeps its versions on the page instead of a blank, and bankFieldGaps
+ * still reports the gap. Apps are matched by store id (App Store id in the URL, Play package), never by position.
+ * A listing unread for longer than STALE_LISTING_DAYS is let go (the app may have left the store).
+ */
+export const STALE_LISTING_DAYS = 14;
+
+export function restoreBankListings(apps: TaiwanBankApp[], previous: readonly TaiwanBankApp[] | undefined, fetchedAt: string, now = new Date()): { apps: TaiwanBankApp[]; restored: string[] } {
+  if (!previous?.length) return { apps, restored: [] };
+  const oldest = now.getTime() - STALE_LISTING_DAYS * 86_400_000;
+  const iosId = (a: TaiwanBankApp) => a.ios && /\/id(\d+)/.exec(a.ios.url)?.[1];
+  const playId = (a: TaiwanBankApp) => a.android && /[?&]id=([\w.]+)/.exec(a.android.url)?.[1];
+  const byIos = new Map(previous.flatMap(a => { const id = iosId(a); return id ? [[id, a] as const] : []; }));
+  const byPlay = new Map(previous.flatMap(a => { const id = playId(a); return id ? [[id, a] as const] : []; }));
+  const restored: string[] = [];
+  const out = apps.map(app => {
+    // The app found by the store that worked; its other store's listing from the same app last time
+    const before = (iosId(app) && byIos.get(iosId(app)!)) || (playId(app) && byPlay.get(playId(app)!)) || undefined;
+    if (!before) return app;
+    const next = { ...app };
+    for (const platform of ['ios', 'android'] as const) {
+      const old = before[platform];
+      const staleFrom = old?.staleFrom ?? fetchedAt;
+      if (next[platform] || !old || !(Date.parse(staleFrom) >= oldest)) continue;
+      next[platform] = { ...old, staleFrom } as never;
+      restored.push(`${platform === 'ios' ? 'App Store' : 'Google Play'} ${platform === 'ios' ? `id${iosId(before)}` : playId(before)}`);
+    }
+    return next;
+  });
+  return { apps: out, restored };
+}
+
 /** A field most apps have is a field every app should have */
 const FIELD_PRESENT_RATIO = 0.8;
 

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { takePartFailures } from '../src/partial.ts';
 import { iOSBetaShipped, releaseDateIn, parseAppleAssetCatalog, parseBetaReleaseFeed, parseEndOfLifeiOS, parseStableReleaseFeed } from '../src/fetchers/ios.ts';
 import { androidBetaShipped, parseBetaFeed, parseBetaTitle, parseEndOfLifeAndroid } from '../src/fetchers/android.ts';
 
@@ -143,7 +144,8 @@ test('fetchAndroidVersions: the blog failing leaves the stable version; a beta o
     return blog.clone();
   }) as typeof fetch;
   assert.deepEqual((await fetchAndroidVersions()).map(v => v.version), ['Android 17']);
-  assert.ok(warn.mock.calls.some(c => /Beta blog feed failed/.test(String(c.arguments[0]))));
+  assert.ok(warn.mock.calls.some(c => /Android 開發者部落格（Beta） failed/.test(String(c.arguments[0]))));
+  assert.deepEqual(takePartFailures().map(p => [p.source, p.part]), [['android', 'Android 開發者部落格（Beta）']]);
 
   const atom = (title: string) => new Response(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>b</title><entry><title>${title}</title><published>2026-10-01T17:00:00-07:00</published><link href="https://example.com/x"/></entry></feed>`);
   blog = atom('The Fourth Beta of Android 17');
@@ -194,7 +196,8 @@ test('fetchAndroidVersions keeps active QPR tracks with their official dates and
 
   indexAvailable = false;
   assert.deepEqual((await fetchAndroidVersions()).map(v => v.version), ['Android 17', 'Android 17 QPR3 Beta 2']);
-  assert.ok(warn.mock.calls.some(c => /QPR release index failed/.test(String(c.arguments[0]))));
+  assert.ok(warn.mock.calls.some(c => /QPR Beta 版本索引 failed/.test(String(c.arguments[0]))));
+  assert.ok(takePartFailures().some(p => p.source === 'android' && p.part === 'QPR Beta 版本索引'));
 });
 
 test('fetchiOSVersions: each fallback in turn, the release feed downloaded once, and a failure only when nothing is left', async t => {

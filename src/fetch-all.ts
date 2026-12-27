@@ -1,7 +1,8 @@
 import { reportDataQuality, reportSourceStatus } from './alerts.js';
 import { checkConsistency } from './consistency.js';
+import { restoreParts, takePartFailures } from './partial.js';
 import { dedupeData, type Removed } from './dedupe.js';
-import { bankFieldGaps, countProblems } from './quality.js';
+import { bankFieldGaps, countProblems, restoreBankListings } from './quality.js';
 import { lastGood, rememberGood, saveLastGood } from './last-good.js';
 import { publishDecision } from './publish-health.js';
 import { fetchiOSVersions } from './fetchers/ios.js';
@@ -286,6 +287,8 @@ async function refreshSources(deps: RefreshDeps): Promise<AllVersions> {
   const sources = {} as Record<SourceKey, SourceInfo>;
   const run: RefreshDiagnostics = { errors: {}, quality: {}, counts: {} };
   diagnostics = run;
+  // Parts failed in an earlier refresh in this process are that refresh's
+  takePartFailures();
   // This refresh's results, remembered as each source's last good one at the end if every check passed
   const fresh = new Map<SourceKey, unknown>();
   /**
@@ -432,6 +435,23 @@ async function refreshSources(deps: RefreshDeps): Promise<AllVersions> {
   cordova = stale('cordova', cordova);
   ciImages = stale('ciImages', ciImages);
 
+  // Parts of a source that failed while the rest came through (partial.ts): reported, and for a deadline list
+  // the part's last good items put back, so a deadline doesn't drop off because one of its pages timed out
+  const parts = takePartFailures().filter(p => sources[p.source]?.ok);
+  for (const p of parts) quality.set(p.source, [...(quality.get(p.source) ?? []), `${p.part}暫時無法取得（${p.message}）`]);
+  const putBack = (key: 'appleRequirements' | 'playPolicy', list: Deadline[]): Deadline[] => {
+    const keep = parts.filter(p => p.source === key && p.keep).map(p => p.keep as (d: Deadline) => boolean);
+    const { items, restored } = restoreParts(list, deps.lastGood<Deadline[]>(key, now())?.value, keep);
+    if (restored) {
+      quality.set(key, [...(quality.get(key) ?? []), `已沿用上次的 ${restored} 筆`]);
+      // Remembered with them, so a part failing twice in a row still has them to put back
+      if (fresh.has(key)) fresh.set(key, items);
+    }
+    return items;
+  };
+  appleRequirements = putBack('appleRequirements', appleRequirements);
+  playPolicy = putBack('playPolicy', playPolicy);
+
   if (iosToolchain) {
     correctXcodeSdks(iosToolchain.releases, xcodeSupport);
   }
@@ -476,7 +496,18 @@ async function refreshSources(deps: RefreshDeps): Promise<AllVersions> {
   const timeline = buildDeadlineTimeline(allDeadlines);
 
   // Sources that worked but came back with holes: far fewer items than usual (above), a field missing for some apps
-  if (sources.twBanks?.ok) quality.set('twBanks', [...bankFieldGaps(TW_BANK_APPS, twBanks), ...(quality.get('twBanks') ?? [])]);
+  if (sources.twBanks?.ok) {
+    quality.set('twBanks', [...bankFieldGaps(TW_BANK_APPS, twBanks), ...(quality.get('twBanks') ?? [])]);
+    // One app's store page failing leaves its last good listing on the page (marked), not a blank row
+    const saved = deps.lastGood<TaiwanBankApp[]>('twBanks', now());
+    const back = restoreBankListings(twBanks, Array.isArray(saved?.value) ? saved.value : undefined, saved?.fetchedAt ?? '', now());
+    if (back.restored.length) {
+      twBanks = back.apps;
+      // Remembered with the listings put back (each keeps when it was really read), for a page failing again
+      if (fresh.has('twBanks')) fresh.set('twBanks', twBanks);
+      quality.set('twBanks', [...quality.get('twBanks')!, `已沿用上次的商店資料：${back.restored.join('、')}`]);
+    }
+  }
   const newsStates = deps.newsSourceStates(f.devNews);
   // fetchDevNews succeeds when any feed answers, so a regulator feed that failed (or was read from its shorter
   // official index instead) would otherwise leave developer news looking healthy

@@ -1,6 +1,7 @@
 import { cleanText, fetchHtml } from './html-table.js';
 import { compareVersions } from '../versions.js';
 import { fetchGitHubText, fetchText, type HttpErrorFormat, NETWORK_TIMEOUT_MS } from '../net.js';
+import { partFailed } from '../partial.js';
 
 const RAW_BASE = 'https://raw.githubusercontent.com/actions/runner-images/main';
 export const RUNNER_IMAGES_README_URL = `${RAW_BASE}/README.md`;
@@ -210,7 +211,7 @@ export async function fetchCiImages(): Promise<CiImages> {
   const [githubActions, xcodeCloud] = await Promise.all([
     fetchGithubMacosRunners(),
     fetchXcodeCloudInfo().catch(err => {
-      console.warn(`Xcode Cloud release notes unavailable: ${err instanceof Error ? err.message : err}`);
+      partFailed('ciImages', 'Xcode Cloud 版本說明', err);
       return undefined;
     }),
   ]);

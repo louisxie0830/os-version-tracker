@@ -39,7 +39,9 @@ const BANK_SORTS: Array<[string, string, string?, ('asc' | 'desc')?]> = [
 /** The store's current app version and update date, kept together for each platform. */
 function renderStoreRelease(app: AllVersions['twBanks'][number]['ios']): string {
   if (!app?.updated && !app?.version) return '—';
-  return `<div class="bank-release">${app.updated ? `<time datetime="${esc(app.updated)}">${esc(displayDate(app.updated))}</time>` : '—'}${app.version ? `<div class="tl-source">版本 ${externalLink(app.url, esc(app.version))}</div>` : ''}</div>`;
+  // The store page failed this time: the listing as last read, and when
+  const stale = app.staleFrom ? `<div class="tl-source">商店暫時無法讀取，沿用 ${esc(displayDate(app.staleFrom.slice(0, 10)))} 的資料</div>` : '';
+  return `<div class="bank-release">${app.updated ? `<time datetime="${esc(app.updated)}">${esc(displayDate(app.updated))}</time>` : '—'}${app.version ? `<div class="tl-source">版本 ${externalLink(app.url, esc(app.version))}</div>` : ''}${stale}</div>`;
 }
 
 function renderStoreRating(store: 'App Store' | 'Google Play', rating: number | undefined): string {

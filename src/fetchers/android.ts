@@ -4,6 +4,7 @@ import { fetchFeed } from './feed.js';
 import { cleanText, fetchHtml, parseTables } from './html-table.js';
 import { calendarDate, feedDay } from '../taipei-date.js';
 import { compareVersions } from '../versions.js';
+import { partFailed } from '../partial.js';
 
 export interface EndOfLifeAndroid {
   cycle: string;
@@ -144,11 +145,11 @@ export async function fetchAndroidVersions(): Promise<OSVersionInfo[]> {
   const stable = parseEndOfLifeAndroid(await fetchJson<EndOfLifeAndroid[]>('https://endoflife.date/api/android.json', {}, NETWORK_TIMEOUT_MS, status => `Android API request failed: ${status}`));
   const [qprBetas, blog] = await Promise.all([
     fetchQprBetas(Number(stable.version.match(/\d+/)?.[0])).catch(err => {
-      console.warn(`[Android] QPR release index failed (${(err as Error).message})`);
+      partFailed('android', 'QPR Beta 版本索引', err);
       return null;
     }),
     fetchBetaFromBlog().catch(err => {
-      console.warn(`[Android] Beta blog feed failed (${(err as Error).message})`);
+      partFailed('android', 'Android 開發者部落格（Beta）', err);
       return null;
     }),
   ]);

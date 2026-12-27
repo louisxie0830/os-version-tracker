@@ -5,6 +5,7 @@ import { calendarDate, feedDay, taipeiToday } from '../taipei-date.js';
 import { fetchFeed } from './feed.js';
 import { APPLE_NEWS_RSS_URL } from './apple-deadline.js';
 import { compareVersions } from '../versions.js';
+import { partFailed } from '../partial.js';
 
 const APPLE_NEWS_URL = 'https://developer.apple.com/news/';
 export const APPLE_REQUIREMENTS_URL = 'https://developer.apple.com/support/upcoming-requirements/';
@@ -40,12 +41,12 @@ export async function fetchAppleRequirements(now = new Date()): Promise<Deadline
     fetchHtml(APPLE_REQUIREMENTS_URL),
     // Extra requirements: without them the Upcoming Requirements still stand
     fetchHtml(ASC_RELEASE_NOTES_URL).then(html => parseAscReleaseNotes(html, now), err => {
-      console.warn(`[appleRequirements] App Store Connect release notes failed (${(err as Error)?.message ?? err}); upcoming requirements only this time`);
+      partFailed('appleRequirements', 'App Store Connect 版本說明', err, (d: Deadline) => d.url.startsWith(ASC_RELEASE_NOTES_URL));
       return [];
     }),
     // The same feed the news section reads (one download per refresh)
     fetchFeed(APPLE_NEWS_RSS_URL).then(feed => parseAppleNewsRequirements(feed.items as AppleNewsPost[], now), err => {
-      console.warn(`[appleRequirements] Apple Developer News failed (${(err as Error)?.message ?? err}); upcoming requirements without it this time`);
+      partFailed('appleRequirements', 'Apple 開發者新聞', err, (d: Deadline) => d.source === 'Apple Developer News');
       return [];
     }),
   ]);
@@ -220,16 +221,17 @@ export const PLAY_TECH_QUALITY_URL = 'https://support.google.com/googleplay/andr
 export const DEVELOPER_VERIFICATION_URL = 'https://developer.android.com/developer-verification/guides?hl=en';
 
 export async function fetchPlayPolicyDeadlines(): Promise<Deadline[]> {
+  // A page's items all link to it, so its last good ones can be put back when it fails
   const optional = (what: string, url: string, parse: (html: string) => Deadline[]) => fetchHtml(url).then(parse).catch(err => {
-    console.warn(`[playPolicy] ${what} failed (${(err as Error)?.message ?? err}); policy deadlines without it this time`);
+    partFailed('playPolicy', what, err, (d: Deadline) => d.url === url);
     return [] as Deadline[];
   });
   const [policies, quality, product, verification] = await Promise.all([
     fetchPolicyTable(),
     // Pages with the same kind of requirement: without them the policy deadlines still stand
-    optional('technical quality requirements', PLAY_TECH_QUALITY_URL, parsePlayTechnicalQuality),
-    optional('product requirements', PLAY_PRODUCT_URL, parsePlayProductRequirements),
-    optional('developer verification', DEVELOPER_VERIFICATION_URL, parseDeveloperVerification),
+    optional('技術品質規定頁', PLAY_TECH_QUALITY_URL, parsePlayTechnicalQuality),
+    optional('產品規定頁', PLAY_PRODUCT_URL, parsePlayProductRequirements),
+    optional('開發者驗證頁', DEVELOPER_VERIFICATION_URL, parseDeveloperVerification),
   ]);
   // The overview still lists the migrated items. Prefer the dedicated page with the actual thresholds.
   const migrated = new Set(product.map(d => d.title));
@@ -493,11 +495,11 @@ export async function fetchPlayBilling(): Promise<PlayBillingInfo> {
     fetchHtml(PLAY_BILLING_URL),
     // The newest version is a nice-to-have next to the deadlines
     fetchHtml(PLAY_BILLING_NOTES_URL).catch(err => {
-      console.warn(`[playBilling] release notes failed (${(err as Error)?.message ?? err}); no latest version this time`);
+      partFailed('playBilling', 'Billing Library 版本說明（最新版本）', err);
       return '';
     }),
     fetchHtml(PLAY_DEVELOPER_API_DEPRECATIONS_URL).then(parsePlayDeveloperApiDeprecations, err => {
-      console.warn(`[playBilling] Play Developer API deprecations failed (${(err as Error)?.message ?? err}); library deadlines only this time`);
+      partFailed('playBilling', 'Play Developer API 淘汰時程', err);
       return [];
     }),
   ]);

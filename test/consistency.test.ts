@@ -139,3 +139,91 @@ test('deadlines of one title on one date are reported, and named apart by the su
   assert.deepEqual(nameApart([d('A long detail that has no subject line at all here'), d('Same: x'), d('Same: y')]).map(x => x.title),
     ['Play 政策：Sensitive（A long detail that has no…）', 'Play 政策：Sensitive（Same）', 'Play 政策：Sensitive（Same 2）']);
 });
+
+test('feedReleases reads releases, betas (a bare "beta" is the first) and re-releases', async () => {
+  const { feedReleases } = await import('../src/consistency.ts');
+  const post = (title: string) => ({ id: title, source: 'Apple Developer Releases', platform: 'iOS' as const, category: 'release' as const, title, url: 'https://developer.apple.com/news/releases/', date: '2026-12-22', important: false });
+  assert.deepEqual(feedReleases([post('iOS 27.4 beta 1 v2 (24D5036l)'), post('iOS 27.4 beta (24D5036h)'), post('Xcode 27.4 RC 2 (27D50)'), post('Xcode 27.3 (27C47)'), post('App Store Connect Update')]), [
+    { product: 'iOS', version: '27.4', build: '24D5036l', revision: 2, beta: 'beta 1' },
+    { product: 'iOS', version: '27.4', build: '24D5036h', revision: 1, beta: 'beta 1' },
+    { product: 'Xcode', version: '27.4', build: '27D50', revision: 1, beta: 'RC 2' },
+    { product: 'Xcode', version: '27.3', build: '27C47', revision: 1 },
+  ]);
+});
+
+test('a beta gets the build of its latest re-release from the feed; a different one is replaced', () => {
+  const data = clean();
+  const feed = (title: string) => ({ ...data.devNews![0], id: title, title });
+  data.devNews!.push(feed('iOS 27.4 beta (24D5036h)'), feed('iOS 27.4 beta 1 v2 (24D5036l)'));
+  const first = checkConsistency(data, NOW);
+  assert.equal(data.ios[1].build, '24D5036l');
+  assert.deepEqual(first.fixed, ['iOS 27.4 beta 1：補上開發者發布的 build 24D5036l']);
+  data.ios[1].build = '24D5036h';
+  assert.deepEqual(checkConsistency(data, NOW).fixed, ['iOS 27.4 beta 1：build 24D5036h 改為開發者發布的最新版 24D5036l']);
+  data.ios[1].version = '27.4 beta 2';
+  data.ios[1].build = undefined;
+  checkConsistency(data, NOW);
+  assert.equal(data.ios[1].build, undefined, 'a beta the feed has not posted keeps what it has');
+});
+
+test('Xcode against Apple\'s feed: the build settled, a newer release reported (its betas not)', () => {
+  const data = clean();
+  const feed = (title: string) => ({ ...data.devNews![0], id: title, title });
+  data.devNews!.push(feed('Xcode 27.3 (27C48)'), feed('Xcode 27.5 beta 2 (27F5)'));
+  const first = checkConsistency(data, NOW);
+  assert.equal(data.iosToolchain!.xcodeStable!.build, '27C48');
+  assert.match(first.fixed[0], /Xcode 27\.3：build 27C47 與開發者發布的 27C48 不同/);
+  assert.equal(first.problems.size, 0);
+  data.devNews!.push(feed('Xcode 27.4 (27D60)'));
+  assert.match(checkConsistency(data, NOW).problems.get('iosToolchain')![0], /已有 Xcode 27\.4，工具版本仍是 27\.3/);
+});
+
+test('Android\'s API level against Google\'s SDK repository, blamed on the side behind', () => {
+  const data = clean();
+  (data.androidToolchain as Record<string, unknown>).sdkPlatform = { name: 'SDK Platform', version: 'android-37.2', url: 'https://x' };
+  assert.equal(checkConsistency(data, NOW).problems.size, 0, 'a minor platform of the same API');
+  (data.androidToolchain as Record<string, unknown>).sdkPlatform = { name: 'SDK Platform', version: 'android-38', url: 'https://x' };
+  assert.match(checkConsistency(data, NOW).problems.get('android')![0], /API 37 和 Google SDK 套件庫最新正式平台 API 38 不同/);
+  (data.androidToolchain as Record<string, unknown>).sdkPlatform = { name: 'SDK Platform', version: 'android-36', url: 'https://x' };
+  assert.ok(checkConsistency(data, NOW).problems.has('androidToolchain'));
+});
+
+test('Android Studio against its blog\'s newest stable announcement', () => {
+  const data = clean();
+  const post = (title: string, date: string) => ({ ...data.devNews![1], id: title, source: 'Android Studio', title, date });
+  data.androidToolchain!.studioStable!.name = 'Android Studio Rabbit 3 | 2026.2.3 Patch 1';
+  data.devNews!.push(post('Android Studio Rabbit 3 Patch 1 now available', '2026-12-17'), post('Android Studio Stingray 2 Canary 1 now available', '2026-12-20'));
+  assert.equal(checkConsistency(data, NOW).problems.size, 0, 'the same release; previews are not stable releases');
+  data.devNews!.push(post('Android Studio Rabbit 3 Patch 2 now available', '2026-12-22'));
+  assert.match(checkConsistency(data, NOW).problems.get('androidToolchain')![0], /2026-12-22 已發布 Rabbit 3 Patch 2/);
+});
+
+test('sources on a fixed rhythm that went quiet are reported; on time they are not', () => {
+  const data = clean();
+  const sec = data.security! as unknown as Record<string, unknown>;
+  sec.android = [{ title: 'b', url: 'https://source.android.com/x', published: '2026-12-07', exploited: [] }];
+  sec.vendors = [{ vendor: 'Pixel', title: 'p', url: 'https://x', published: '2026-12-07' }];
+  sec.chrome = [{ version: '140', url: 'https://x', published: '2026-12-17', fixes: 1, critical: 0, exploited: [] }];
+  sec.apple = [{ name: 'iOS 27.3.1 and iPadOS 27.3.1', url: 'https://support.apple.com/1', date: '2026-12-21', exploited: [] }];
+  assert.equal(checkConsistency(data, NOW).problems.size, 0);
+  const later = new Date('2027-02-20T12:00:00Z');
+  for (const n of data.devNews!) n.date = '2027-02-19';
+  data.appleNews[0].date = data.androidNews[0].date = '2027-02-01';
+  (data.osShare as { month: string }).month = '2026-11';
+  const msgs = checkConsistency(data, later).problems;
+  const security = msgs.get('security')!;
+  assert.ok(security.some(m => /Android 安全性公告（每月）最新一則是 2026-12-07/.test(m)));
+  assert.ok(security.some(m => /手機廠商安全性公告/.test(m)) && security.some(m => /CISA 已遭利用漏洞清單/.test(m)) && security.some(m => /Chrome 穩定版/.test(m)));
+  assert.match(msgs.get('osShare')![0], /停在 2026-11，已落後 3 個月/);
+  data.iosAdoption!.measuredAt = 'March 1, 2026';
+  assert.match(checkConsistency(data, NOW).problems.get('adoption')![0], /已超過 9 個月/);
+});
+
+test('the current iOS missing from Apple\'s security list after a few days is reported; a longer version is not it', () => {
+  const data = clean();
+  data.security!.apple = [{ name: 'iOS 27.3.10 and iPadOS 27.3.10', url: 'https://support.apple.com/1', date: '2026-12-21', exploited: [] }] as never;
+  data.ios[0].releaseDate = '2026-12-25';
+  assert.equal(checkConsistency(data, NOW).problems.size, 0, 'two days on: not yet');
+  data.ios[0].releaseDate = '2026-12-15';
+  assert.match(checkConsistency(data, NOW).problems.get('security')![0], /iOS 27\.3\.1 發布 12 天了，Apple 安全性更新清單還沒有它/);
+});
