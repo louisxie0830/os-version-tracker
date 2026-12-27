@@ -7,15 +7,14 @@
       if (!source) return false;
       const feedback = this.querySelector<HTMLElement>('[data-security-feedback]');
       const say = (message: string) => { if (feedback) feedback.textContent = message; };
-      // Every finding and advisory is in its own file (over a thousand findings), not in the page: fetched once
+      // Every finding is in its own file (over a thousand findings), not in the page: fetched once
       // the security center is near the screen or first needed. A failed fetch is tried again on the next need
-      let advisories: SecurityAdvisory[] = [], findings: SecurityRowFinding[] = [];
+      let findings: SecurityRowFinding[] = [];
       let loading: Promise<boolean> | undefined;
       const load = (): Promise<boolean> => loading ??= fetch(source)
-        .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json() as Promise<{ advisories?: SecurityAdvisory[]; findings?: SecurityRowFinding[] }>; })
+        .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json() as Promise<{ findings?: SecurityRowFinding[] }>; })
         .then(value => {
           if (signal.aborted) return false;
-          advisories = Array.isArray(value.advisories) ? value.advisories : [];
           findings = Array.isArray(value.findings) ? value.findings : [];
           fillChoices();
           this.dispatchEvent(new CustomEvent('security-data', { bubbles: true, detail: { ok: true } }));
@@ -54,12 +53,6 @@
         }
         for (const target of this.querySelectorAll('[data-security-case-list]')) makeTable(target, ['個人追蹤／銀行／服務', '處理狀態', '發生／恢復（台灣時間）', '證據／處置說明', '記錄時間（UTC）'], [...state.cases].reverse().map(c => [
           [c.title || c.subject, c.bank, c.service].filter(Boolean).join(' · '), CASE_STATUS[c.status], `發生 ${c.occurredAt || '待確認'}／恢復 ${c.recoveredAt || '待確認'}`, `${c.evidence} ${c.note}`, c.at]));
-        const patch = state.patches.at(-1), target = this.querySelector('[data-security-patch-result]');
-        if (target && patch) makeTable(target, ['元件', '裝置值', '對照結果'], [
-          ['系統安全修補', patch.system, patch.system >= patch.published ? `已達所選公告日期 ${patch.published}；仍須驗證裝置適用性` : `落後所選公告日期 ${patch.published}，請確認可用更新`],
-          ['Google Play 系統更新', patch.mainline || '未填寫', '需按元件與對應公告驗證，不能套用系統日期'],
-          ['核心', patch.kernel || '未填寫', '需按核心版本與對應修補公告驗證'],
-        ]);
       };
       const tabs = [...this.querySelectorAll<HTMLButtonElement>('[data-security-tab]')];
       const panels = [...this.querySelectorAll<HTMLElement>('[data-security-panel]')];
@@ -145,53 +138,6 @@
         state.cases.push({ subject: v.subject === 'manual' ? `manual:${title}` : v.subject, title, status: v.status, evidence: v.evidence, note: v.note, at,
           bank: v.bank, service: v.service, occurredAt: v.occurredAt, recoveredAt: v.recoveredAt });
         state.cases = state.cases.slice(-500); write();
-      }, { signal });
-      const patchForm = this.querySelector<HTMLFormElement>('[data-security-patch-form]');
-      patchForm?.addEventListener('submit', event => {
-        event.preventDefault(); const v = values(patchForm);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(v.system) || !/^\d{4}-\d{2}-\d{2}$/.test(v.published)) { say('請填寫有效的裝置與公告修補日期。'); return; }
-        state.patches.push({ system: v.system, published: v.published, mainline: v.mainline, kernel: v.kernel, at: new Date().toISOString() });
-        state.patches = state.patches.slice(-100); write();
-      }, { signal });
-      const readFile = async (input: HTMLInputElement): Promise<unknown> => {
-        const file = input.files?.[0];
-        if (!file) throw new Error('尚未選擇檔案。');
-        if (file.size > 5 * 1024 * 1024) throw new Error('檔案超過 5 MB。');
-        return JSON.parse(await file.text()) as unknown;
-      };
-      let packages: SecurityPackage[] = [], scan: ReturnType<typeof SecurityTools.osv> = new Map();
-      let packageRequest = 0, osvRequest = 0;
-      const imported = (kind: string, ok: boolean) => this.dispatchEvent(new CustomEvent('security-import', { bubbles: true, detail: { kind, ok } }));
-      const assess = () => {
-        const target = this.querySelector('[data-security-package-results]'), status = this.querySelector('[data-security-package-status]');
-        if (status) status.textContent = packages.length ? `已解析 ${packages.length} 個套件版本，OSV 結果含 ${scan.size} 個套件版本；只在本機比對。` : '尚未匯入套件清單。';
-        makeTable(target, ['套件／生態系', '使用版本', '比對結果', '漏洞／修補與限制'], SecurityTools.assess(packages, advisories, scan).map(r => [`${r.name} (${r.ecosystem})`, r.version, r.result, r.detail]));
-      };
-      const packageInput = this.querySelector<HTMLInputElement>('[data-security-packages]');
-      packageInput?.addEventListener('change', async () => {
-        const request = ++packageRequest;
-        try {
-          const value = SecurityTools.packages(await readFile(packageInput));
-          if (!(await load())) throw new Error('漏洞資料尚未載入，請稍後再試。');
-          if (request !== packageRequest || signal.aborted) return;
-          packages = value; assess(); say('套件清單已在本機解析，沒有上傳。'); imported('packages', true);
-        } catch (error) {
-          if (request !== packageRequest || signal.aborted) return;
-          packages = []; assess(); say(`匯入失敗：${(error as Error).message}`); imported('packages', false);
-        }
-      }, { signal });
-      const osvInput = this.querySelector<HTMLInputElement>('[data-security-osv]');
-      osvInput?.addEventListener('change', async () => {
-        const request = ++osvRequest;
-        try {
-          const value = SecurityTools.osv(await readFile(osvInput));
-          if (!(await load())) throw new Error('漏洞資料尚未載入，請稍後再試。');
-          if (request !== osvRequest || signal.aborted) return;
-          scan = value; assess(); say('OSV 結果已在本機匯入；只套用到完全相同的套件、生態系與版本。'); imported('osv', true);
-        } catch (error) {
-          if (request !== osvRequest || signal.aborted) return;
-          scan = new Map(); assess(); say(`匯入失敗：${(error as Error).message}`); imported('osv', false);
-        }
       }, { signal });
       redraw();
       return true;

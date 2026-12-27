@@ -479,8 +479,8 @@ test('the security data the page links is served, versioned copies cached for go
   const versioned = await get(`/${link}`);
   assert.equal(versioned.status, 200);
   assert.match(versioned.type, /application\/json/);
-  const data = JSON.parse(versioned.body) as { advisories: unknown[]; findings: unknown[]; notices: unknown[] };
-  assert.ok(Array.isArray(data.advisories) && Array.isArray(data.findings) && Array.isArray(data.notices));
+  const data = JSON.parse(versioned.body) as { findings: unknown[]; notices: unknown[] };
+  assert.ok(Array.isArray(data.findings) && Array.isArray(data.notices));
   assert.match(String(versioned.headers['cache-control']), /immutable/);
   const bare = await get('/security-data.json');
   assert.equal(bare.body, versioned.body);

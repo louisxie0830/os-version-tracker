@@ -162,7 +162,7 @@ function renderCordovaPlugins(data: AllVersions): string {
   // One line per platform: "cordova-ios 5.1.0 以上"
   const requires = (r: Record<string, string>) => Object.entries(r)
     .filter(([k]) => k !== 'cordova')
-    .map(([k, v]) => `<div class="nowrap">${esc(k.startsWith('cordova-') ? k : `cordova-${k}`)} ${versionNeed(v)}</div>`)
+    .map(([k, v]) => `<div>${esc(k.startsWith('cordova-') ? k : `cordova-${k}`)} ${versionNeed(v)}</div>`)
     .join('') || '<span class="tl-source">沒有標示</span>';
   const rows = plugins.map(p => `<tr>
       <td class="row-title" data-label="Plugin">${externalLink(p.repoUrl, esc(p.name.replace('cordova-plugin-', '')))}</td>

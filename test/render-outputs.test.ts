@@ -187,7 +187,7 @@ test('frameworks section: upstream text is escaped', () => {
 test('security section: missing reports retain source health and local tools; empty lists say so', () => {
   const missing = renderSecuritySection({ ...snapshot, security: null });
   assert.match(missing, /本次尚未取得資安報告/);
-  assert.match(missing, /data-security-packages/);
+  assert.match(missing, /data-security-case-form/);
   assert.match(missing, /data-security-tab="sources"/);
   const html = renderSecuritySection({ ...snapshot, security: security() });
   for (const empty of ['近 180 天沒有新增', '近 120 天沒有相關的安全性更新', '目前抓不到 Android 安全性公告', '這些套件目前沒有資安公告']) assert.ok(html.includes(empty), empty);
@@ -335,7 +335,7 @@ test('Cordova plugins: required platform versions and the known vulnerabilities,
       cordovaAdvisory('cordova-ios', '< 7.1.1', '7.1.1'),
     ] },
   });
-  assert.match(html, /<td data-label="最低平台版本"><div class="nowrap">cordova-android 12\.0\.0 以上<\/div><div class="nowrap">cordova-ios 7\.0\.0 以上<\/div><\/td>/, 'the CLI requirement is left out, one platform a line');
+  assert.match(html, /<td data-label="最低平台版本"><div>cordova-android 12\.0\.0 以上<\/div><div>cordova-ios 7\.0\.0 以上<\/div><\/td>/, 'the CLI requirement is left out, one platform a line');
   assert.match(html, /<td data-label="最低平台版本"><span class="tl-source">沒有標示<\/span><\/td>/, 'no requirements: said so');
   assert.match(html, /camera[\s\S]*?最新版仍受影響[\s\S]*?&lt; 9\.0\.0 受影響/);
   assert.match(html, /file[\s\S]*?<details class="advisory-history"><summary><span class="status status-ok">最新版 8\.1\.0 已修正<\/span> 過去的漏洞 1 筆<\/summary>[\s\S]*?status-info">低<\/span>[\s\S]*?6\.0\.2 修正/, 'fixed long ago: folded away under "fixed", with its severity');

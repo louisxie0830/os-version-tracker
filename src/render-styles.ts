@@ -552,6 +552,8 @@ a.case-count:hover { text-decoration: underline; }
 
 /* Compatibility tables */
 .table-note { font-size: 0.8125rem; color: var(--muted); margin: -4px 0 10px; }
+/* A note under a list or table, not under a heading: clear of the card above it */
+news-list + .table-note, .table-wrap + .table-note, .case + .table-note { margin-top: 12px; }
 .case-body > .table-note:only-child { margin: 0; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
 .compat-table { width: 100%; border-collapse: collapse; font-size: 0.84375rem; white-space: nowrap; }

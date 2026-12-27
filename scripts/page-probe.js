@@ -468,31 +468,9 @@
     if (!center) return;
     const storageKey = 'osvt-security-workspace-v1', previous = localStorage.getItem(storageKey);
     const tick = () => wait(30);
-    // The probe's files hand their text over directly: under --virtual-time-budget, Chrome sometimes stops the
-    // clock while a Blob read is pending and the read never completes, so the run stalls with nothing to say why.
-    // The component's parsing and results are what's tested here, not Chrome reading a file
-    const texts = new Map(); // "name size" → text: input.files may hand back a different File object
-    const blobText = Blob.prototype.text;
-    Blob.prototype.text = function () { const key = this instanceof File && `${this.name} ${this.size}`; return key && texts.has(key) ? Promise.resolve(texts.get(key)) : blobText.call(this); };
-    // An import that never reports back is a finding, not a probe that waits forever
-    const importFile = (kind, input, name, value) => new Promise(resolve => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([JSON.stringify(value)], name, { type: 'application/json' }));
-      const files = transfer.files;
-      for (const file of files) texts.set(`${file.name} ${file.size}`, JSON.stringify(value));
-      const finish = () => { clearTimeout(timer); center.removeEventListener('security-import', done); resolve(); };
-      const done = event => {
-        if (event.detail?.kind !== kind) return;
-        if (!event.detail.ok) add('security import', `${kind}: ${center.querySelector('[data-security-feedback]').textContent}`);
-        finish();
-      };
-      const timer = setTimeout(() => { add('security import', `${kind}: no result after 5s`); finish(); }, 5000);
-      center.addEventListener('security-import', done);
-      input.files = files; input.dispatchEvent(new Event('change'));
-    });
     try {
       const tabs = [...center.querySelectorAll('[data-security-tab]')];
-      if (tabs.length !== 7) add('security center', `expected 7 views, found ${tabs.length}`);
+      if (tabs.length !== 5) add('security center', `expected 5 views, found ${tabs.length}`);
       for (const tab of tabs) {
         tab.click(); await tick();
         const panels = [...center.querySelectorAll('[data-security-panel]')].filter(p => !p.hidden);
@@ -500,16 +478,6 @@
         overflow(` (security ${tab.dataset.securityTab})`);
       }
       const open = name => center.querySelector(`[data-security-tab="${name}"]`).click();
-      open('packages');
-      const input = center.querySelector('[data-security-packages]');
-      await importFile('packages', input, 'package-lock.json', {lockfileVersion:3,packages:{'node_modules/e2e-package':{version:'1.0.0'}}});
-      if (!center.querySelector('[data-security-package-results]').textContent.includes('仍待完整掃描')) add('security import', 'unknown package was not marked pending');
-      await importFile('osv', center.querySelector('[data-security-osv]'), 'osv.json', {results:[{packages:[{package:{name:'e2e-package',version:'1.0.0',ecosystem:'npm'},vulnerabilities:[{id:'OSV-E2E'}]}]}]});
-      if (!center.querySelector('[data-security-package-results]').textContent.includes('掃描回報受影響')) add('security import', 'OSV exact-version result was not applied');
-      open('android');
-      const patch = center.querySelector('[data-security-patch-form]'); patch.elements.namedItem('system').value='2026-10-01'; patch.elements.namedItem('published').value='2026-11-01';
-      patch.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); await tick();
-      if (!center.querySelector('[data-security-patch-result]').textContent.includes('落後所選公告日期')) add('security patch','outdated system patch was not identified');
       open('incidents');
       const caseForm = center.querySelector('[data-security-case-form]');
       for (const [name, value] of Object.entries({subject:'manual',title:'E2E incident',bank:'E2E bank',service:'E2E mobile service',occurredAt:'2026-11-20T09:30',recoveredAt:'2026-11-20T12:00',evidence:'E2E official notice'})) caseForm.elements.namedItem(name).value=value;
@@ -548,7 +516,6 @@
       }
       open('overview');
     } finally {
-      Blob.prototype.text = blobText;
       if (previous === null) localStorage.removeItem(storageKey); else localStorage.setItem(storageKey,previous);
     }
   }

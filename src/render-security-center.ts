@@ -84,8 +84,8 @@ function trackingForm(findings: boolean, notices: FinancialNotice[]): string {
 export const SECURITY_DATA_FILE = 'security-data.json';
 const dataCache = new WeakMap<AllVersions, { body: string; version: string }>();
 /**
- * Every finding (with its EPSS score), the advisories and the notices: what the browser builds the finding rows,
- * the tracking choices and the package check from. Over a thousand findings, so it is its own file, fetched when
+ * Every finding (with its EPSS score) and the notices: what the browser builds the finding rows,
+ * and the tracking choices from. Over a thousand findings, so it is its own file, fetched when
  * the security center is near the screen, rather than part of the page. `version` names this content in the
  * page's link to it, so a cached copy of another snapshot is never used
  */
@@ -95,7 +95,6 @@ export function securityData(data: AllVersions): { body: string; version: string
   const report = data.security;
   const scores = new Map((report?.epss ?? []).map(s => [s.cve, s]));
   const body = JSON.stringify({
-    advisories: report?.advisories ?? [],
     findings: securityFindings(report).map(f => {
       const score = scores.get(f.cve ?? '');
       return { ...f, key: findingKey(f), ...(score ? { epss: { score: score.score, percentile: score.percentile, date: score.date } } : {}) };
@@ -112,7 +111,6 @@ export function renderSecurityCenter(data: AllVersions, existing: string): strin
   const findings = securityFindings(report);
   const scores = new Map((report?.epss ?? []).map(s => [s.cve, s]));
   const notices = report?.financialNotices ?? [];
-  const latestPatch = report?.android.flatMap(b => b.patchLevels).sort().at(-1);
   const shown = findings.slice(0, SECURITY_TABLE_SHOWN);
   const remediation = table('漏洞與原廠修補對照', ['漏洞／產品', '原廠適用資訊／受影響範圍', '原廠修補與措施', '利用狀態'], shown.map(remediationCells), 'remediation', findings.length);
   const priority = table('漏洞評估順序（尚未比對你的環境）', ['評估順序', '漏洞／產品', '嚴重度／CVSS', 'EPSS', '適用性與處理'],
@@ -131,24 +129,10 @@ export function renderSecurityCenter(data: AllVersions, existing: string): strin
     ['incidents', '金融事件', `<h3>金融資安事件與裁罰時間軸</h3><p class="table-note">依主管機關公開公告排列；公告、事件發生及服務恢復是不同時間。商店下架原因未公布時，不能據此判定遭駭。</p>${filter('incidents')}<div id="security-incidents">${financialTable(notices.filter(n => n.kind !== 'phishing'), false)}</div>${trackingForm(false, notices)}`],
     ['phishing', '偽冒通報', `<h3>偽冒銀行網站與假 App 通報</h3><p class="table-note">只顯示官方通報的線索及來源狀態；可疑網址以 hxxp、[.] 呈現，不提供直接開啟。收錄範圍為 F-ISAC 最新公開清單，完整內容請見 ${externalLink(FISAC_URL, 'F-ISAC')}。</p>${filter('phishing')}<div id="security-phishing">${financialTable(notices.filter(n => n.kind === 'phishing'), true)}</div><h4>已收錄銀行的官方商店識別</h4>${table('官方商店連結對照', ['銀行／App', 'App Store ID／連結', 'Google Play 套件／連結'], data.twBanks.map(b => [esc(`${b.bank}／${b.app}`), b.ios ? `${esc(storeIdentity(b.ios.url))}<br>${externalLink(b.ios.url, '官方商店頁')}` : '未取得', b.android ? `${esc(storeIdentity(b.android.url))}<br>${externalLink(b.android.url, '官方商店頁')}` : '未取得']))}`],
     ['priority', '優先處理', `<h3>漏洞處理優先順序</h3><p class="table-note">本站先排已有利用紀錄的項目，再依嚴重度、EPSS 與公告時間排列；這是評估順序，不是銀行安全評分。EPSS 是未來 30 天漏洞遭利用的機率估計，不是你或某家銀行被駭的機率。缺評分不當作 0 分。</p>${filter('priority')}<div id="security-priority">${priority}</div>${trackingForm(true, [])}`],
-    ['android', 'Android 修補', `<h3>Android 元件修補對照</h3><p class="table-note">系統安全修補日期、Google Play 系統更新與核心版本分開記錄。達到公告日期只代表此項對照，不能證明整機沒有漏洞。</p>
-      <form data-security-patch-form class="security-form">
-        ${field('裝置系統安全修補日期', 'system', 'date', 'required')}
-        ${field('對照的官方修補日期', 'published', 'date', `${latestPatch ? `value="${esc(latestPatch)}"` : ''} required`)}
-        ${field('Google Play 系統更新日期（選填）', 'mainline', 'date')}
-        ${field('核心版本（選填）', 'kernel', 'text', 'maxlength="100"')}
-        <button class="btn" type="submit">比對並記錄</button>
-      </form><div data-security-patch-result role="status"></div>
-      <p class="table-note">Google Play 系統更新及核心仍需依元件版本與適用公告驗證，不直接套用系統修補日期。${externalLink('https://developer.android.com/privacy-and-security/understand-device-security-state', 'Android 官方元件安全狀態說明')}</p>`],
-    ['packages', '套件比對', `<h3>實際套件版本與漏洞比對</h3><p class="table-note">檔案在此瀏覽器解析，不上傳。支援 npm package-lock、CycloneDX／SPDX JSON、Swift Package.resolved。本站公告只涵蓋已追蹤套件；未命中公告不代表沒有漏洞。</p>
-      <label class="security-file">匯入鎖定檔或 SBOM（JSON，最多 5 MB）<input type="file" accept=".json,.resolved,application/json" data-security-packages></label>
-      <label class="security-file">匯入行內 OSV-Scanner JSON 結果（選填，最多 5 MB）<input type="file" accept=".json,application/json" data-security-osv></label>
-      <p data-security-package-status role="status">尚未匯入套件清單。</p><div data-security-package-results></div>
-      <details class="security-details"><summary>如何取得完整掃描結果</summary><p>可在你的環境使用 OSV-Scanner 掃描，再匯入 JSON 結果；本站不會將套件名稱或版本送往外部服務。</p><pre><code>osv-scanner scan source --lockfile=package-lock.json --format=json &gt; osv-results.json</code></pre><p>${externalLink('https://google.github.io/osv-scanner/usage/scan-source', '官方掃描說明')} · ${externalLink('https://google.github.io/osv-scanner/usage/offline-mode/', '官方離線模式')}</p></details>`],
     ['sources', '來源狀態', `<h3>來源完整性與資料時效</h3><p class="table-note">分開標示成功、部分失敗與沿用資料。這裡的最後成功時間指完整來源；每筆 EPSS 評分另外保留資料日期。舊版快照未記錄子來源狀態時，不推定成功。已遭利用的歷史漏洞保留在修補對照，不因超過 180 天就視為已處理。</p>${sources}`],
   ];
   return `<security-center data-src="${SECURITY_DATA_FILE}?v=${securityData(data).version}"><div class="security-tabs" role="tablist" aria-label="資安檢視">${tabs.map(([id, name], i) => `<button type="button" role="tab" id="security-tab-${id}" aria-controls="security-panel-${id}" aria-selected="${i === 0}" data-security-tab="${id}">${name}</button>`).join('')}</div>
-    <p class="table-note">公開資料隨網站更新；個人追蹤與裝置比對紀錄只保存在此瀏覽器，清除瀏覽器資料後會一併刪除。</p>
+    <p class="table-note">公開資料隨網站更新；個人追蹤紀錄只保存在此瀏覽器，清除瀏覽器資料後會一併刪除。</p>
     <p data-security-feedback role="status"></p>
     ${tabs.map(([id, , body]) => `<div id="security-panel-${id}" role="tabpanel" aria-labelledby="security-tab-${id}" tabindex="0" data-security-panel="${id}">${body}</div>`).join('')}
   </security-center>`;

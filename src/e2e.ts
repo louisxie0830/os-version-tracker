@@ -83,6 +83,25 @@ async function buildFixtureSite(dir: string): Promise<void> {
     data.osShare.trend = { ios: { TW: trend(['26', '18', '17']), ww: trend(['26', '18']) }, android: { TW: trend(['16', '15', '14']) } };
     data.osShare.vendor = { TW: trend(['Apple', 'Samsung', 'Xiaomi']), ww: trend(['Apple', 'Samsung']) };
   }
+  // The Cordova section with its longest real values (platform lines, compound Node ranges, folded advisories)
+  data.cordova = {
+    platforms: [
+      { name: 'cordova-ios', platform: 'iOS', latest: '8.2.0', node: '^20.17.0 || >=22.9.0', releasedAt: '2026-11-10', majorRelease: '8.0.0',
+        breaking: ['refactor!(SPM): rename Swift package from CordovaLib to Cordova', 'chore(npm)!: bump cordova-common@6.0.0 w/ rebuilt package-lock.json (#1500)'],
+        fixes: ['fix: deliver cold-launch deep link URLs after page load'], notesUrl: 'https://github.com/apache/cordova-ios/blob/master/RELEASENOTES.md', issuesUrl: 'https://github.com/apache/cordova-ios/issues' },
+      { name: 'cordova-android', platform: 'Android', latest: '15.1.0', node: '>=20.17.0 || >=22.9.0', releasedAt: '2026-07-22', majorRelease: '15.0.0',
+        breaking: ['feat!: bump Gradle@8.14.2 & AGP@8.10.1'], fixes: ['fix: webview loses scrollability and creates empty bottom space'],
+        notesUrl: 'https://github.com/apache/cordova-android/blob/master/RELEASENOTES.md', issuesUrl: 'https://github.com/apache/cordova-android/issues' },
+    ],
+    plugins: [
+      { name: 'cordova-plugin-inappbrowser', latest: '7.0.0', requires: { cordova: '>=12', 'cordova-android': '>=10.0.0', 'cordova-ios': '>=6.2.0' }, repoUrl: 'https://github.com/apache/cordova-plugin-inappbrowser' },
+      { name: 'cordova-plugin-network-information', latest: '3.1.0', requires: {}, repoUrl: 'https://github.com/apache/cordova-plugin-network-information' },
+    ],
+  } as unknown as AllVersions['cordova'];
+  data.security.advisories.push(
+    { id: 'GHSA-e2e-iab', cve: 'CVE-2026-47430', summary: 'InAppBrowser advisory', severity: 'critical', published: '2025-01-01', packages: ['cordova-plugin-inappbrowser'], platform: '跨平台' as const,
+      url: 'https://github.com/advisories/GHSA-e2e-iab', ranges: [{ package: 'cordova-plugin-inappbrowser', vulnerable: '< 6.0.1', patched: '6.0.1' }], ecosystems: { 'cordova-plugin-inappbrowser': 'npm' } },
+  );
   data.bankTrend = [{ date: '2026-10-15', iOS: { '15': 3, '16': 1 }, Android: { '9': 2, '10': 2 } }, { date: '2026-10-16', iOS: { '15': 2, '16': 2 }, Android: { '9': 1, '10': 3 } }];
   await cp(PUBLIC_DIR, dir, { recursive: true });
   await writeAppScript(dir);
