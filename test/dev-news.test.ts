@@ -253,3 +253,60 @@ test('A 403 keeps recent regulator notices with a failure status, never refreshe
   }
   assert.equal((await run(9, true)).length, 1);
 });
+
+test('Regulator RSS 403: use official listings, preserve attribution, reject off-site links and mark results partial', async t => {
+  const { lastSecurityNewsStates } = await import('../src/fetchers/dev-news.ts');
+  const { resetLastGood } = await import('../src/last-good.ts');
+  resetLastGood();
+  t.after(resetLastGood);
+  const news = (id: number, type: string, title: string) => `<tr><td>1</td><td>2026-12-21</td><td><a href="home.jsp?id=${id}&amp;dtable=${type}&amp;dataserno=202612210001">${title}</a></td></tr>`;
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const u = new URL(String(input));
+    if (u.pathname.includes('/RSS/')) return new Response('Forbidden', { status: 403 });
+    if (u.hostname === 'www.ey.gov.tw') return new Response(
+      '<a href="https://www.fsc.gov.tw/ch/home.jsp?id=96&amp;dtable=News&amp;dataserno=202612240001"><span>金管會防詐宣導</span><span>金融監督管理委員會</span><time>115-12-24</time></a>' +
+      '<a href="https://example.org/ch/home.jsp?id=96&amp;dataserno=202612240002">金融資安錯誤來源</a>');
+    if (u.hostname === 'www.banking.gov.tw') return new Response('<table>' +
+      news(540, 'News', '銀行局防詐公告') + news(550, 'Penalty', '某銀行客戶個資外洩裁罰') +
+      news(550, 'Penalty', '其他裁罰') + '</table>');
+    return new Response('', {status: 404});
+  });
+  const list = await fetchDevNews(['fsc', 'banking-news', 'banking-penalty'].map(source), undefined, undefined, new Date('2026-12-26'));
+  assert.deepEqual(list.map(x => x.title).sort(), ['金管會防詐宣導', '銀行局防詐公告', '某銀行客戶個資外洩裁罰'].sort());
+  assert.equal(list[0].date, '2026-12-24');
+  assert.ok(list.every(x => !x.url.includes('&amp;')));
+  assert.equal(lastSecurityNewsStates().length, 3);
+  for (const state of lastSecurityNewsStates()) {
+    assert.equal(state.status, 'partial');
+    assert.match(state.error!, /403/);
+    assert.equal(state.count, 1);
+  }
+});
+
+test('Official listings reject unsupported channels, invalid dates and pages without articles', async () => {
+  const { regulatorItems } = await import('../src/fetchers/regulator-list.ts');
+  const penalty = '<tr><td>115/12/15</td><td><a href="/ch/home.jsp?id=550&amp;dtable=Penalty&amp;dataserno=202612150001">個資裁罰</a></td></tr>';
+  assert.equal(regulatorItems('banking-penalty', penalty)[0].pubDate, '2026-12-15');
+  assert.throws(() => regulatorItems('banking-news', penalty), /No dated/);
+  assert.throws(() => regulatorItems('banking-penalty', penalty.replace('115/12/15', '115/02/30')), /No dated/);
+  assert.throws(() => regulatorItems('banking-penalty', penalty.replace('/ch/', 'https://unrelated.example/ch/')), /No dated/);
+  assert.throws(() => regulatorItems('fsc', '<html>Access denied</html>'), /No dated/);
+});
+
+test('RSS and backup unavailable stay failed, while successful empty matches use no backup', async t => {
+  const { lastSecurityNewsStates } = await import('../src/fetchers/dev-news.ts');
+  const { resetLastGood } = await import('../src/last-good.ts');
+  resetLastGood();
+  t.after(resetLastGood);
+  const urls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    urls.push(String(input));
+    if (String(input) === source('fsc').url) return new Response('<rss version="2.0"><channel><title>FSC</title><item><title>普通公告</title><link>https://www.fsc.gov.tw/</link><pubDate>2026-12-22</pubDate></item></channel></rss>');
+    return new Response('denied', { status: 403 });
+  });
+  const items = await fetchDevNews([source('fsc'), source('banking-penalty')], undefined, undefined, new Date('2026-12-24'));
+  assert.deepEqual(items, []);
+  assert.equal(urls.length, 3);
+  assert.equal(lastSecurityNewsStates().find(s => s.id === 'news:fsc')?.status, 'ok');
+  assert.equal(lastSecurityNewsStates().find(s => s.id === 'news:banking-penalty')?.status, 'failed');
+});

@@ -34,7 +34,7 @@
 | `privacy` | Apple 隱私清單與第三方 SDK 規定 | 高 | JSON 檔、HTML 網頁 | Apple 網站使用條款；文件頁面背後的 JSON 不是公開提供的資料介面 |
 | `osShare` | StatCounter Global Stats（台灣、全球） | 低 | CSV 匯出 | CC BY-SA 3.0 |
 | `twBanks` | App Store / Google Play（台灣區） | 中 | API、網頁內嵌資料 | iTunes Lookup API（Apple 公開提供的 API）；Google Play 商店頁依 Google Play 服務條款 |
-| `devNews` | Apple / Android / Swift / Kotlin / Firebase / Cordova / Google 與 GitHub 資安部落格官方 feed · 數位發展部資安署 · 金管會 · 銀行局 · TWCERT/CC | 中 | RSS / Atom、JSON 檔 | 各官方 feed（供訂閱讀取）；Apple、Google、Swift.org、JetBrains、Apache Cordova、Firebase、GitHub 各自的網站條款；金管會網站資料開放宣告（金管會與銀行局）；數位發展部資安署新聞稿開放資料（CC0）；TWCERT/CC 網站著作權聲明 |
+| `devNews` | Apple / Android / Swift / Kotlin / Firebase / Cordova / Google 與 GitHub 資安部落格官方 feed · 數位發展部資安署 · 金管會 · 銀行局 · TWCERT/CC | 中 | RSS / Atom、JSON 檔、HTML 網頁 | 各官方 feed（供訂閱讀取）；Apple、Google、Swift.org、JetBrains、Apache Cordova、Firebase、GitHub 各自的網站條款；行政院與金管會網站資料開放宣告（金管會與銀行局）；數位發展部資安署新聞稿開放資料（CC0）；TWCERT/CC 網站著作權聲明 |
 | `cordova` | npm registry · Apache Cordova RELEASENOTES.md | 低 | API、Markdown 檔 | npm registry 公開 API；Apache Cordova 原始碼與 release notes 依 Apache 2.0；GitHub 服務條款 |
 | `security` | Apple 安全性更新 · Android 與 Pixel 安全性公告 · Chrome Releases · Samsung · MediaTek · CISA KEV · GitHub Advisory Database | 高 | JSON 檔、API、HTML 網頁、RSS / Atom | CISA KEV（CC0 1.0）；GitHub Advisory Database（CC BY 4.0）；Android 與 Pixel 安全性公告（Android 開放原始碼專案授權）；Apple 安全性更新頁（Apple 網站使用條款）；Chrome Releases（Google 服務條款）；Samsung Mobile Security 與 MediaTek 安全公告（各自的網站條款） |
 | `crashes` | Apple / Android release notes · GitHub SDK 與 Cordova issues | 高 | API、JSON 檔、HTML 網頁 | GitHub 服務條款；Stack Overflow 使用者內容依 CC BY-SA（Stack Exchange API 條款要求標示來源與作者）；Apple release notes 依 Apple 網站使用條款 |
@@ -242,7 +242,7 @@
 ### `devNews`：Apple / Android / Swift / Kotlin / Firebase / Cordova / Google 與 GitHub 資安部落格官方 feed · 數位發展部資安署 · 金管會 · 銀行局 · TWCERT/CC
 
 - 風險：中
-- 授權或條款：各官方 feed（供訂閱讀取）；Apple、Google、Swift.org、JetBrains、Apache Cordova、Firebase、GitHub 各自的網站條款；金管會網站資料開放宣告（金管會與銀行局）；數位發展部資安署新聞稿開放資料（CC0）；TWCERT/CC 網站著作權聲明
+- 授權或條款：各官方 feed（供訂閱讀取）；Apple、Google、Swift.org、JetBrains、Apache Cordova、Firebase、GitHub 各自的網站條款；行政院與金管會網站資料開放宣告（金管會與銀行局）；數位發展部資安署新聞稿開放資料（CC0）；TWCERT/CC 網站著作權聲明
 - 端點：
   - RSS / Atom `https://developer.apple.com/news/rss/news.rss`（條款：<https://www.apple.com/legal/internet-services/terms/site.html>）
   - RSS / Atom `https://developer.apple.com/news/releases/rss/releases.rss`（條款：<https://www.apple.com/legal/internet-services/terms/site.html>）
@@ -262,7 +262,10 @@
   - RSS / Atom `https://www.banking.gov.tw/RSS/banking/Messages?serno=201203060004&language=chinese`（條款：<https://www.fsc.gov.tw/ch/main.jsp?websitelink=artsublink.jsp&dataserno=201604250004>）
   - RSS / Atom `https://www.banking.gov.tw/RSS/banking/Messages?serno=201203060002&language=chinese`（條款：<https://www.fsc.gov.tw/ch/main.jsp?websitelink=artsublink.jsp&dataserno=201604250004>）
   - JSON 檔 `https://www-api.moda.gov.tw/OpenData/json/23`（條款：<https://data.gov.tw/dataset/175337>）
-- 說明：只取標題、日期與連結，標題維持原文。台灣金融資安只用主管機關的第一手公告，不轉載新聞媒體：金管會與銀行局新聞稿只取符合金融資安關鍵字（盜轉、防詐、銀行遭駭等）的標題，銀行局裁罰只取與資安、個資相關的處分；TWCERT/CC 漏洞公告只取與行動 App、金融相關的標題並保留 60 天；TWCERT/CC 條款要求引用前洽詢，風險列為中
+  - HTML 網頁 `https://www.ey.gov.tw/Page/B31C61707D4FEEEF?Cate=金融監督管理委員會&ED=&PS=15&SD=&T=&page=1`（條款：<https://www.ey.gov.tw/Page/2EADDBFEDDB6357E>）
+  - HTML 網頁 `https://www.banking.gov.tw/ch/home.jsp?id=540&parentpath=0,524,539`（條款：<https://www.fsc.gov.tw/ch/main.jsp?websitelink=artsublink.jsp&dataserno=201604250004>）
+  - HTML 網頁 `https://www.banking.gov.tw/ch/home.jsp?id=550&parentpath=0,524,547`（條款：<https://www.fsc.gov.tw/ch/main.jsp?websitelink=artsublink.jsp&dataserno=201604250004>）
+- 說明：只取標題、日期與連結，標題維持原文。金管會或銀行局 RSS 無法使用時，另查行政院部會新聞或銀行局公告清單。台灣金融資安只用主管機關的第一手公告，不轉載新聞媒體：金管會與銀行局新聞稿只取符合金融資安關鍵字（盜轉、防詐、銀行遭駭等）的標題，銀行局裁罰只取與資安、個資相關的處分；TWCERT/CC 漏洞公告只取與行動 App、金融相關的標題並保留 60 天；TWCERT/CC 條款要求引用前洽詢，風險列為中
 
 ### `cordova`：npm registry · Apache Cordova RELEASENOTES.md
 

@@ -1,7 +1,8 @@
 import { safeUrl } from '../safe-url.js';
 import { settleSources } from './settle.js';
 import { fetchFeed } from './feed.js';
-import { fetchJson, githubHeaders, SLOW_NETWORK_TIMEOUT_MS } from '../net.js';
+import { REGULATOR_INDEXES, regulatorItems } from './regulator-list.js';
+import { fetchJson, fetchText, githubHeaders, SLOW_NETWORK_TIMEOUT_MS } from '../net.js';
 import { feedDay } from '../taipei-date.js';
 import { forgetOtherNews, rememberNews } from '../history.js';
 import { lastGood, rememberGood } from '../last-good.js';
@@ -291,6 +292,24 @@ export async function fetchDevNews(
       }
       return { source: s, items };
     } catch (error) {
+      const index = REGULATOR_INDEXES[s.id];
+      if (index && fetcher === fetchSource) {
+        try {
+          const html = await fetchText(index, {}, SLOW_NETWORK_TIMEOUT_MS);
+          const recent = parseSourceItems(s, regulatorItems(s.id, html));
+          // A short index must not evict older matching items or reset the RSS cache's seven-day clock.
+          const saved = previous?.value.items;
+          const items = [...recent, ...(Array.isArray(saved) ? saved : [])];
+          const via = s.id === 'fsc' ? '行政院部會新聞' : '銀行局公告清單';
+          const reason = String((error as Error).message).slice(0, 160);
+          statuses.push({ id: `news:${s.id}`, label: s.name, url: index, status: 'partial', checkedAt: now.toISOString(),
+            lastSuccessAt: previous?.fetchedAt, count: recent.length, error: `RSS ${reason}，改查${via}，僅涵蓋近期公告` });
+          console.warn(`[dev news] ${s.name} RSS ${reason}; ${via}: ${recent.length} matching notices`);
+          return { source: s, items };
+        } catch (secondary) {
+          console.warn(`[dev news] ${s.name} index unavailable: ${(secondary as Error).message}`);
+        }
+      }
       // Reuse only unexpired entries. Never turn a failed request into a success or extend the cache TTL.
       const saved = previous?.value.items;
       if (cacheItems && Array.isArray(saved) && saved.length) fallback.set(s.id, saved);

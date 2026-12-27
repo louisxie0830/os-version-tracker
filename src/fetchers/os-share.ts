@@ -88,13 +88,20 @@ function pageUrl(platform: Stat, region: Region): string {
 /** Parses StatCounter's two-column CSV: "label",share */
 export function parseShareCsv(csv: string): VersionShare[] {
   const rows = csv.trim().split(/\r?\n/).slice(1);
-  const shares = rows
-    .map(line => line.match(/^"([^"]+)",\s*([\d.]+)$/))
-    .filter((m): m is RegExpMatchArray => !!m)
-    .map(m => ({ version: m[1], share: Number(m[2]) }))
-    .filter(s => Number.isFinite(s.share));
-  if (!shares.length) throw new Error('No version shares in StatCounter CSV');
+  const shares = rows.flatMap(line => {
+    const [version, raw, extra] = csvCells(line.trim());
+    const share = percentage(raw);
+    return version && extra === undefined && share !== undefined ? [{ version, share }] : [];
+  });
+  if (!shares.some(s => s.share > 0)) throw new Error('No version shares in StatCounter CSV');
   return shares;
+}
+
+function percentage(raw: string | undefined): number | undefined {
+  const text = raw?.trim().replace(/%$/, '');
+  if (!text || !/^\d+(?:\.\d+)?$/.test(text)) return undefined;
+  const n = Number(text);
+  return n <= 100 ? n : undefined;
 }
 
 /** "iOS 26.6" → "26"; "16.0" → "16"; "9.0 Pie" → "9"; "Other" → undefined */
@@ -132,7 +139,8 @@ function monthlyShares(csv: string, groupOf: (column: string) => string | undefi
     const cells = csvCells(line);
     const month = cells[0]?.replace(/"/g, '');
     if (!/^\d{4}-\d{2}$/.test(month ?? '')) continue;
-    const values = cells.slice(1).map(Number);
+    if (cells.length !== header.length) continue;
+    const values = cells.slice(1).map(x => percentage(x) ?? NaN);
     if (!values.some(v => v > 0)) continue;
     const index = months.push(month) - 1;
     values.forEach((v, i) => {
@@ -143,7 +151,7 @@ function monthlyShares(csv: string, groupOf: (column: string) => string | undefi
       byGroup.set(group, series);
     });
   }
-  if (months.length < 2) throw new Error(`StatCounter ${what} has fewer than two months`);
+  if (months.length < 2 || !byGroup.size) throw new Error(`StatCounter ${what} has fewer than two months`);
   return { months, series: [...byGroup].map(([group, shares]) => [group, months.map((_, i) => round1(shares[i] ?? 0))]) };
 }
 
@@ -209,8 +217,19 @@ export function summarize(platform: Platform, shares: VersionShare[], url: strin
   return { byMajor, topVersions, coverage, url };
 }
 
+// Transport errors are already handled by net.ts. Retry only an unusable HTTP 200 export, once.
+async function exportCsv<T>(url: string, label: string, parse: (csv: string) => T): Promise<T> {
+  const read = () => fetchText(url, {}, SLOW_NETWORK_TIMEOUT_MS, status => `StatCounter ${label} failed: ${status}`);
+  const csv = await read();
+  try { return parse(csv); } catch (err) {
+    console.warn(`[os-share] ${label}: ${(err as Error).message}; retrying export once`);
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    return parse(await read());
+  }
+}
+
 async function fetchCsv(platform: Platform, region: Region, yyyymm: string): Promise<VersionShare[]> {
-  return parseShareCsv(await fetchText(csvUrl(platform, region, yyyymm), {}, SLOW_NETWORK_TIMEOUT_MS, status => `StatCounter ${platform}/${region} failed: ${status}`));
+  return exportCsv(csvUrl(platform, region, yyyymm), `${platform}/${region}`, parseShareCsv);
 }
 
 /** The previous calendar month is the latest complete one */
@@ -221,12 +240,29 @@ function previousMonths(now: Date, count: number): string[] {
   });
 }
 
-async function fetchTrend(platform: Stat, region: Region, now: Date): Promise<ShareTrend> {
+// Keep the original columns for this refresh only. Major-version summaries cannot reconstruct point releases.
+type Ranges = Map<string, string>;
+function sharesForMonth(csv: string, month: string): VersionShare[] {
+  const [header, ...rows] = csv.trim().split(/\r?\n/).map(csvCells);
+  const row = rows.find(cells => cells[0] === month && cells.length === header.length);
+  if (!row) return [];
+  const shares = header.slice(1).flatMap((version, i) => {
+    const share = percentage(row[i + 1]);
+    return version && share !== undefined && share > 0 ? [{ version, share }] : [];
+  });
+  return shares;
+}
+
+async function fetchTrend(platform: Stat, region: Region, now: Date, ranges?: Ranges): Promise<ShareTrend> {
   // Twelve months up to the previous one; an unpublished latest month is dropped by the parser
   const [to] = previousMonths(now, 1);
   const from = previousMonths(now, 12).at(-1)!;
-  const csv = await fetchText(csvUrl(platform, region, to, from), {}, SLOW_NETWORK_TIMEOUT_MS, status => `StatCounter history ${platform}/${region} failed: ${status}`);
-  return platform === 'vendor' ? parseVendorHistoryCsv(csv, pageUrl(platform, region)) : parseShareHistoryCsv(platform, csv, pageUrl(platform, region));
+  return exportCsv(csvUrl(platform, region, to, from), `history ${platform}/${region}`, csv => {
+    const url = pageUrl(platform, region);
+    const trend = platform === 'vendor' ? parseVendorHistoryCsv(csv, url) : parseShareHistoryCsv(platform, csv, url);
+    ranges?.set(`${platform}/${region}`, csv);
+    return trend;
+  });
 }
 
 /** Brand share is extra too: a failed export only leaves it out */
@@ -242,9 +278,9 @@ async function fetchVendorTrends(now: Date): Promise<OsShare['vendor']> {
 }
 
 /** The trend is extra: a failed range export only leaves it out */
-async function fetchTrends(now: Date): Promise<OsShare['trend']> {
+async function fetchTrends(now: Date, ranges: Ranges): Promise<OsShare['trend']> {
   const jobs = (['ios', 'android'] as const).flatMap(platform => (['TW', 'ww'] as const).map(region => ({ platform, region })));
-  const results = await Promise.allSettled(jobs.map(j => fetchTrend(j.platform, j.region, now)));
+  const results = await Promise.allSettled(jobs.map(j => fetchTrend(j.platform, j.region, now, ranges)));
   const trend: NonNullable<OsShare['trend']> = { ios: {}, android: {} };
   results.forEach((r, i) => {
     const { platform, region } = jobs[i];
@@ -255,15 +291,31 @@ async function fetchTrends(now: Date): Promise<OsShare['trend']> {
 }
 
 export async function fetchOsShare(now = new Date()): Promise<OsShare> {
-  const [share, trend, vendor] = await Promise.all([fetchLatestShare(now), fetchTrends(now), fetchVendorTrends(now)]);
+  const ranges: Ranges = new Map();
+  const trends = fetchTrends(now, ranges);
+  const [share, trend, vendor] = await Promise.all([fetchLatestShare(now, trends.then(() => ranges)), trends, fetchVendorTrends(now)]);
   return { ...share, ...(trend ? { trend } : {}), ...(vendor ? { vendor } : {}) };
 }
 
-async function fetchLatestShare(now: Date): Promise<OsShare> {
+async function fetchLatestShare(now: Date, ranges: Promise<Ranges>): Promise<OsShare> {
   for (const month of previousMonths(now, 2)) {
     const jobs = (['ios', 'android'] as const).flatMap(platform => (['TW', 'ww'] as const).map(region => ({ platform, region })));
     const results = await Promise.allSettled(jobs.map(j => fetchCsv(j.platform, j.region, month)));
-    if (results.every(r => r.status === 'rejected')) continue; // month not published yet: try the one before
+    if (results.some(r => r.status === 'rejected')) {
+      const exports = await ranges;
+      results.forEach((result, i) => {
+        if (result.status === 'fulfilled') return;
+        const { platform, region } = jobs[i];
+        const csv = exports.get(`${platform}/${region}`);
+        if (!csv) return;
+        const shares = sharesForMonth(csv, `${month.slice(0, 4)}-${month.slice(4)}`);
+        if (shares.length) {
+          results[i] = { status: 'fulfilled', value: shares };
+          console.info(`[os-share] ${platform}/${region} ${month} recovered from history`);
+        }
+      });
+    }
+    if (results.every(r => r.status === 'rejected')) continue;
 
     const share: OsShare = { month: `${month.slice(0, 4)}-${month.slice(4)}`, ios: {}, android: {} };
     results.forEach((r, i) => {

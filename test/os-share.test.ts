@@ -105,3 +105,38 @@ test('coveredFrom: share of devices on a minimum version or newer', () => {
   assert.equal(coveredFrom(share, 'Varies with device'), undefined);
   assert.equal(coveredFrom(undefined, '15'), undefined);
 });
+
+test('StatCounter: recover missing same-month versions from a valid range, without mixing regions or dates', async t => {
+  const { fetchOsShare } = await import('../src/fetchers/os-share.ts');
+  t.mock.method(console, 'warn', () => {});
+  const tries = new Map<string, number>();
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const p = new URL(String(input)).searchParams;
+    const stat = p.get('statType_hidden');
+    const tw = p.get('region_hidden') === 'TW';
+    const key = stat + ':' + tw;
+    if (p.get('fromInt') === p.get('toInt')) {
+      if (!tw) return new Response(stat === 'ios_version' ? IOS_CSV : ANDROID_CSV);
+      return new Response('<html>empty report</html>');
+    }
+    tries.set(key, (tries.get(key) ?? 0) + 1);
+    if (tries.get(key) === 1) return new Response('Date,empty\n2026-11,0');
+    if (stat === 'mobile_vendor') return new Response('Date,Apple,Samsung\n2026-10,60,40\n2026-11,61,39');
+    if (stat === 'ios_version') return new Response('"Date","iOS 26.6","iOS 18.7"\n2026-10,55,45\n2026-11,67,33');
+    return new Response('"Date","16.0","15.0"\n2026-09,40,60\n2026-10,45,55');
+  });
+  const result = await fetchOsShare(new Date('2026-12-20T00:00:00Z'));
+  assert.equal(result.month, '2026-11');
+  assert.deepEqual(result.ios.TW?.topVersions[0], { version: '26.6', share: 67 });
+  assert.equal(result.ios.ww?.topVersions[0].share, 48.5);
+  assert.equal(result.android.TW, undefined, 'October cannot fill a November report');
+  assert.equal(result.vendor?.TW?.series[0].shares.at(-1), 61);
+  assert.ok([...tries.values()].every(n => n === 2));
+});
+
+test('StatCounter rejects empty, invalid and out-of-range shares, accepts quoted percentages', () => {
+  for (const value of ['0', '-1', '101', '1.2.3', '']) {
+    assert.throws(() => parseShareCsv('"iOS Version","Share"\n"iOS 26",' + value));
+  }
+  assert.deepEqual(parseShareCsv('"iOS Version","Share"\n"iOS 26","78.2%"'), [{ version: 'iOS 26', share: 78.2 }]);
+});
