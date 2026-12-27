@@ -5,7 +5,7 @@ import { versionRangeStatus, SDK_PACKAGES, type SdkAdvisory } from './fetchers/s
 import { renderSecurityCenter } from './render-security-center.js';
 import { displayDate, esc, externalLink } from './render-actions.js';
 import type { ActionStatus } from './types.js';
-import { platformClass, renderChoiceChips, renderSources } from './render-common.js';
+import { platformClass, platformTokens, renderChoiceChips, renderSources } from './render-common.js';
 import { sourceId, TW_AUTHORITY, urgentSecurityItems } from './security-urgent.js';
 
 /** Security, crashes and Cordova sections. */
@@ -324,7 +324,7 @@ function renderSecurityNews(data: AllVersions): string {
   const capped = items.length > SECURITY_NEWS_SHOWN;
   const rows = items.map((n, i) => {
     const taiwan = TW_AUTHORITY.includes(sourceId(n));
-    return `<li class="news-item${i >= SECURITY_NEWS_SHOWN ? ' list-extra' : ''}" data-sec="${esc(n.platform)}${taiwan ? '|tw' : ''}${n.important ? '|important' : ''}" data-key="secnews:${esc(n.url)}">
+    return `<li class="news-item${i >= SECURITY_NEWS_SHOWN ? ' list-extra' : ''}" data-sec="${esc(platformTokens(n.platform))}${taiwan ? '|tw' : ''}${n.important ? '|important' : ''}" data-key="secnews:${esc(n.url)}">
       <span class="news-date">${esc(displayDate(n.date))}</span>
       <span class="tl-platform ${platformClass(n.platform)}">${esc(n.platform)}</span>
       ${n.important ? '<span class="status status-urgent news-flag">重要</span>' : ''}

@@ -237,7 +237,7 @@ test('security section: the urgent list with actions, Chrome and vendor cards, a
   assert.match(html, /Chrome 安全性更新（WebView）[\s\S]*?204 個安全性修補（嚴重 6 個）/);
   assert.match(html, /手機與晶片廠商安全公告[\s\S]*?Samsung[\s\S]*?82 個 CVE（嚴重 20 個）[\s\S]*?修補程式等級 2026\/11\/05/);
   const posts = html.match(/<news-list filters="sec">([\s\S]*?)<\/news-list>/)?.[1] ?? '';
-  assert.match(posts, /data-sec="跨平台\|tw\|important"/, 'a Taiwan authority, important');
+  assert.match(posts, /data-sec="跨平台\|iOS\|Android\|tw\|important"/, 'a Taiwan authority, important; cross-platform shows under iOS and Android too');
   assert.match(posts, /data-sec="Android"/);
   assert.doesNotMatch(posts, /Swift post/, 'only security posts');
   for (const value of ['all', 'iOS', 'Android', '跨平台', 'tw', 'important']) assert.match(posts, new RegExp(`data-value="${value}"`));
@@ -444,4 +444,16 @@ test('feed: a week of bank app releases is one row, each app once with its iOS a
   assert.match(html, /E2E 行動銀行<span class="bank-update-bank">測試銀行<\/span>[\s\S]*?iOS<\/span><a[^>]*>1\.0\.0 → <strong>1\.0\.2<\/strong><\/a>[\s\S]*?Android<\/span><a[^>]*>1\.0\.0 → <strong>1\.0\.2<\/strong>/, 'earliest to latest version of the week, iOS before Android');
   assert.match(html, /銀行 App 最低版本調整：測試銀行 E2E 行動銀行 iOS 15\.0 → 16\.0/);
   assert.match(html, /銀行 App 版本更新：1 個 App[\s\S]*?12\/16 · 共 1 次/);
+});
+
+test('cross-platform news shows under the iOS and Android filters; an empty "now" list says what it holds', async () => {
+  const { renderNow } = await import('../src/render-feed.ts');
+  const { platformTokens } = await import('../src/render-common.ts');
+  assert.equal(platformTokens('跨平台'), '跨平台|iOS|Android');
+  assert.equal(platformTokens('iOS'), 'iOS');
+  const news = renderNewsSection({ ...snapshot, security: null, devNews: [
+    { id: 'x', source: 'Blog', platform: '跨平台', category: 'blog', title: 'Shared', url: 'https://example.com/x', date: '2026-12-20', important: false },
+  ] } as AllVersions);
+  assert.match(news, /data-news="跨平台\|iOS\|Android"/);
+  assert.match(renderNow(snapshot), /待處理只列期限、資安與閃退/);
 });

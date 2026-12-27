@@ -1,7 +1,7 @@
 import { REPO_BLOB } from './source-registry.js';
 import type { AllVersions } from './fetch-all.js';
 import { displayDate, esc, externalLink } from './render-actions.js';
-import { platformClass, renderChoiceChips, renderSources } from './render-common.js';
+import { platformClass, platformTokens, renderChoiceChips, renderSources } from './render-common.js';
 
 /** Reference sections: developer news, privacy rules and the legal notice. */
 
@@ -36,7 +36,7 @@ export function renderNewsSection(data: AllVersions): string {
   // Rows past the first NEWS_SHOWN wait behind "show more"; data-news holds the values that let a row through
   // the news filter (its platform, "security" for security news when they are shown here, and "important")
   const capped = items.length > NEWS_SHOWN;
-  const rows = items.map((n, i) => `<li class="news-item${i >= NEWS_SHOWN ? ' list-extra' : ''}" data-news="${esc(n.platform)}${n.category === 'security' ? '|security' : ''}${n.important ? '|important' : ''}" data-key="news:${esc(n.url)}">
+  const rows = items.map((n, i) => `<li class="news-item${i >= NEWS_SHOWN ? ' list-extra' : ''}" data-news="${esc(platformTokens(n.platform))}${n.category === 'security' ? '|security' : ''}${n.important ? '|important' : ''}" data-key="news:${esc(n.url)}">
       <span class="news-date">${esc(displayDate(n.date))}</span>
       <span class="tl-platform ${platformClass(n.platform)}">${esc(n.platform)}</span>
       <span class="news-cat">${NEWS_CATEGORY[n.category] ?? ''}</span>

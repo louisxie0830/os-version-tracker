@@ -54,6 +54,12 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 export { platformClass } from './platform.js';
 
 /**
+ * A list row's platform filter values: a cross-platform post concerns iOS and Android developers alike, so
+ * choosing "iOS" or "Android" shows it as well as choosing "跨平台"
+ */
+export const platformTokens = (platform: string): string => (platform === '跨平台' ? '跨平台|iOS|Android' : platform);
+
+/**
  * A <choice-chips> radio group (browser/choice-chips.ts): one .chip per [value, text], the first chosen and the
  * only tab stop. `className` and `attrs` go on the group element (its look, and the hooks of what it drives).
  */

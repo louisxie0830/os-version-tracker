@@ -55,7 +55,7 @@ export function renderNow(data: AllVersions): string {
   return `<section class="feed-section" id="now" data-feed-now aria-labelledby="now-h">
     <h2 class="feed-h" id="now-h">待處理</h2>
     <div class="now-list">${list}</div>
-    <p class="feed-empty" id="now-empty" data-now-empty hidden>沒有符合篩選的項目。</p>
+    <p class="feed-empty" id="now-empty" data-now-empty hidden>沒有符合篩選的待處理項目。待處理只列期限、資安與閃退，其他類型請看下方「最新動態」。</p>
   </section>`;
 }
 
