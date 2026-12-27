@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AllVersions } from './fetch-all.js';
 import { esc, externalLink } from './render-actions.js';
 import { securityFindings, FISAC_URL, type EpssScore, type FinancialNotice, type SecurityFinding } from './security-intelligence.js';
@@ -79,6 +80,33 @@ function trackingForm(findings: boolean, notices: FinancialNotice[]): string {
   </details>`;
 }
 
+/** The security center's data, served next to the page (static build and server) */
+export const SECURITY_DATA_FILE = 'security-data.json';
+const dataCache = new WeakMap<AllVersions, { body: string; version: string }>();
+/**
+ * Every finding (with its EPSS score), the advisories and the notices: what the browser builds the finding rows,
+ * the tracking choices and the package check from. Over a thousand findings, so it is its own file, fetched when
+ * the security center is near the screen, rather than part of the page. `version` names this content in the
+ * page's link to it, so a cached copy of another snapshot is never used
+ */
+export function securityData(data: AllVersions): { body: string; version: string } {
+  const cached = dataCache.get(data);
+  if (cached) return cached;
+  const report = data.security;
+  const scores = new Map((report?.epss ?? []).map(s => [s.cve, s]));
+  const body = JSON.stringify({
+    advisories: report?.advisories ?? [],
+    findings: securityFindings(report).map(f => {
+      const score = scores.get(f.cve ?? '');
+      return { ...f, key: findingKey(f), ...(score ? { epss: { score: score.score, percentile: score.percentile, date: score.date } } : {}) };
+    }),
+    notices: (report?.financialNotices ?? []).map(n => ({ id: n.id, title: n.title, url: n.url })),
+  });
+  const result = { body, version: createHash('sha256').update(body).digest('hex').slice(0, 12) };
+  dataCache.set(data, result);
+  return result;
+}
+
 export function renderSecurityCenter(data: AllVersions, existing: string): string {
   const report = data.security;
   const findings = securityFindings(report);
@@ -131,15 +159,10 @@ export function renderSecurityCenter(data: AllVersions, existing: string): strin
       </form><div data-security-verification-list></div>`],
     ['sources', '來源狀態', `<h3>來源完整性與資料時效</h3><p class="table-note">分開標示成功、部分失敗與沿用資料。這裡的最後成功時間指完整來源；每筆 EPSS 評分另外保留資料日期。舊版快照未記錄子來源狀態時，不推定成功。已遭利用的歷史漏洞保留在修補對照，不因超過 180 天就視為已處理。</p>${sources}`],
   ];
-  const payload = { advisories: report?.advisories ?? [], findings: findings.map(f => {
-    const score = scores.get(f.cve ?? '');
-    return { ...f, key: findingKey(f), ...(score ? { epss: { score: score.score, percentile: score.percentile, date: score.date } } : {}) };
-  }), notices: notices.map(n => ({ id: n.id, title: n.title, url: n.url })) };
-  return `<security-center><div class="security-tabs" role="tablist" aria-label="資安檢視">${tabs.map(([id, name], i) => `<button type="button" role="tab" id="security-tab-${id}" aria-controls="security-panel-${id}" aria-selected="${i === 0}" data-security-tab="${id}">${name}</button>`).join('')}</div>
+  return `<security-center data-src="${SECURITY_DATA_FILE}?v=${securityData(data).version}"><div class="security-tabs" role="tablist" aria-label="資安檢視">${tabs.map(([id, name], i) => `<button type="button" role="tab" id="security-tab-${id}" aria-controls="security-panel-${id}" aria-selected="${i === 0}" data-security-tab="${id}">${name}</button>`).join('')}</div>
     <p class="table-note">公開資料隨網站更新；個人追蹤、裝置與驗證紀錄保存在此瀏覽器，可匯出備份。</p>
     <div class="security-actions"><button type="button" class="btn" data-security-export>匯出個人紀錄</button><label class="security-file">匯入個人紀錄<input type="file" accept=".json,application/json" data-security-import></label></div>
     <p data-security-feedback role="status"></p>
     ${tabs.map(([id, , body]) => `<div id="security-panel-${id}" role="tabpanel" aria-labelledby="security-tab-${id}" tabindex="0" data-security-panel="${id}">${body}</div>`).join('')}
-    <script type="application/json" data-security-data>${JSON.stringify(payload).replace(/</g, '\\u003c')}</script>
   </security-center>`;
 }

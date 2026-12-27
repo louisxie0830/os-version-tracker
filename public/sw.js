@@ -68,9 +68,10 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (request.mode === 'navigate' || path === '' || path === 'api' || path === 'api.json' || path.startsWith('api/') || path.startsWith('notifications.')) {
-    // One entry per page (the home page and each legal page separately, whatever the query string)
-    const key = request.mode === 'navigate' ? pageKey(path) : request;
+  if (request.mode === 'navigate' || path === '' || path === 'api' || path === 'api.json' || path.startsWith('api/') || path.startsWith('notifications.') || path === 'security-data.json') {
+    // One entry per page (the home page and each legal page separately, whatever the query string), and one for
+    // the security data whatever its version, so offline the cached page still finds a copy
+    const key = request.mode === 'navigate' ? pageKey(path) : path === 'security-data.json' ? new URL(path, SCOPE).href : request;
     const network = fetchAndCache(request, key);
     // The fresh copy is still saved after the cached one has answered (the worker isn't stopped mid-save)
     event.waitUntil?.(network.catch(() => undefined));

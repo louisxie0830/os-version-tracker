@@ -11,6 +11,7 @@ import { publishDecision } from './publish-health.js';
 import { buildCalendar } from './calendar.js';
 import { buildAtomFeed, buildNotificationsJson } from './changes.js';
 import { renderHTML } from './render.js';
+import { SECURITY_DATA_FILE, securityData } from './render-security-center.js';
 import { PAGE_CSS, STYLE_VERSION } from './render-styles.js';
 import { isScript, PUBLIC_DIR, readScript, SCRIPT_VERSIONS, SCRIPTS } from './asset-versions.js';
 import { SECURITY_HEADERS } from './security-headers.js';
@@ -423,6 +424,18 @@ export function createHandler(
         }, fromData(data, 'calendar.ics', () => buildCalendar(data.timeline, SITE_URL)));
       } catch {
         reply(res, 500, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Failed to build calendar');
+      }
+      return;
+    }
+
+    if (isGet && pathname === `/${SECURITY_DATA_FILE}`) {
+      try {
+        const data = await getData();
+        // The page links it with its content's version: that copy never changes, a bare request is revalidated
+        const versioned = new URL(req.url ?? '/', 'http://localhost').searchParams.get('v') === securityData(data).version;
+        await send(req, res, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': versioned ? 'public, max-age=31536000, immutable' : 'no-cache' }, fromData(data, SECURITY_DATA_FILE, () => securityData(data).body));
+      } catch {
+        reply(res, 500, { 'Content-Type': 'application/json' }, JSON.stringify({ error: 'Failed to build security data' }));
       }
       return;
     }

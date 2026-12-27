@@ -523,10 +523,17 @@
       for (const [name, value] of Object.entries({subject:'manual',title:'E2E incident',bank:'E2E bank',service:'E2E mobile service',occurredAt:'2026-11-20T09:30',recoveredAt:'2026-11-20T12:00',evidence:'E2E official notice'})) caseForm.elements.namedItem(name).value=value;
       caseForm.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); await tick();
       if (!center.querySelector('[data-security-case-list]').textContent.includes('E2E mobile service') || !JSON.parse(localStorage.getItem(storageKey)).cases.some(c => c.recoveredAt === '2026-11-20T12:00')) add('security incident','structured event and recovery evidence was not retained');
-      // The finding tables carry their first rows; filtering and "顯示全部" build the rest from the page data
-      const findings = JSON.parse(center.querySelector('[data-security-data]').textContent).findings;
+      // The finding tables carry their first rows; filtering and "顯示全部" build the rest from the finding data,
+      // its own file, fetched once the security center is near the screen or first needed
+      const source = center.getAttribute('data-src');
+      const findings = source ? await fetch(source).then(r => r.json()).then(d => d.findings, e => { add('security rows', `data file: ${e}`); return []; }) : [];
+      if (!source) add('security rows', 'no data-src on the security center');
+      // The handlers wait for the data file: give them until what they change is there, at most 3s
+      const settle = async done => { for (let t = 0; t < 100 && !done(); t++) await tick(); };
       const subjects = center.querySelector('select[data-security-finding-options]');
-      if (subjects && subjects.querySelectorAll(`option[value]:not([value="manual"])`).length !== findings.length) add('security rows', `tracking choices: ${subjects.options.length - 1} of ${findings.length} findings`);
+      const choiceCount = () => subjects.querySelectorAll('option[value]:not([value="manual"])').length;
+      if (subjects) { subjects.dispatchEvent(new Event('focus')); await settle(() => choiceCount() === findings.length); }
+      if (subjects && choiceCount() !== findings.length) add('security rows', `tracking choices: ${subjects.options.length - 1} of ${findings.length} findings`);
       for (const kind of ['remediation', 'priority']) {
         const table = center.querySelector(`#security-${kind}`);
         const shownRows = () => [...table.querySelectorAll('tbody tr')].filter(r => !r.hidden);
@@ -536,10 +543,13 @@
         const filter = center.querySelector(`[data-security-filter="${kind}"]`);
         const last = findings.at(-1);
         filter.value = last.id; filter.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle(() => shownRows().some(r => r.textContent.includes(last.id)));
         if (!shownRows().some(r => r.textContent.includes(last.id))) add('security rows', `${kind}: filter did not find a row past the first ones (${last.id})`);
         filter.value = ''; filter.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle(() => shownRows().length === 50);
         if (shownRows().length !== 50) add('security rows', `${kind}: cleared filter shows ${shownRows().length} rows, expected 50`);
         button.click();
+        await settle(() => shownRows().length === findings.length);
         if (shownRows().length !== findings.length) add('security rows', `${kind}: show all shows ${shownRows().length} of ${findings.length}`);
         if (shownRows().some(r => r.getAttribute('role') !== 'row' || [...r.cells].some(c => c.getAttribute('role') !== 'cell' || !c.dataset.label))) add('security rows', `${kind}: a built row lacks its roles or labels`);
         overflow(` (security ${kind}, all rows)`);

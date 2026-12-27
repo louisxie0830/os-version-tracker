@@ -4,12 +4,28 @@
   const RESULT: Record<string, string> = { pending: '待驗證', pass: '通過（使用者填報）', fail: '未通過', 'not-applicable': '不適用' };
   class SecurityCenter extends LightElement {
     protected setup(signal: AbortSignal): boolean {
-      const dataNode = this.querySelector('[data-security-data]');
-      if (!dataNode) return false;
-      const data = JSON.parse(dataNode.textContent ?? '{}') as { advisories: SecurityAdvisory[]; findings?: SecurityRowFinding[] };
-      const findings = data.findings ?? [];
+      const source = this.getAttribute('data-src');
+      if (!source) return false;
       const feedback = this.querySelector<HTMLElement>('[data-security-feedback]');
       const say = (message: string) => { if (feedback) feedback.textContent = message; };
+      // Every finding and advisory is in its own file (over a thousand findings), not in the page: fetched once
+      // the security center is near the screen or first needed. A failed fetch is tried again on the next need
+      let advisories: SecurityAdvisory[] = [], findings: SecurityRowFinding[] = [];
+      let loading: Promise<boolean> | undefined;
+      const load = (): Promise<boolean> => loading ??= fetch(source)
+        .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json() as Promise<{ advisories?: SecurityAdvisory[]; findings?: SecurityRowFinding[] }>; })
+        .then(value => {
+          if (signal.aborted) return false;
+          advisories = Array.isArray(value.advisories) ? value.advisories : [];
+          findings = Array.isArray(value.findings) ? value.findings : [];
+          fillChoices();
+          this.dispatchEvent(new CustomEvent('security-data', { bubbles: true, detail: { ok: true } }));
+          return true;
+        }, () => {
+          loading = undefined;
+          if (!signal.aborted) say('無法載入完整漏洞資料：表格先顯示前 50 筆，套件比對暫時無法使用，請稍後再試。');
+          return false;
+        });
       let state = SecurityTools.fresh();
       try { const saved = localStorage.getItem(KEY); if (saved) state = SecurityTools.workspace(JSON.parse(saved)); }
       catch { say('無法讀取已存紀錄，請匯入備份；新的紀錄仍可在本次頁面使用。'); }
@@ -88,14 +104,18 @@
         if (rows.length) { body.replaceChildren(...rows); redraw(); }
         return target;
       };
-      for (const input of this.querySelectorAll<HTMLInputElement>('[data-security-filter]')) input.addEventListener('input', () => {
+      for (const input of this.querySelectorAll<HTMLInputElement>('[data-security-filter]')) input.addEventListener('input', async () => {
+        if (input.value.trim()) await load();
+        if (signal.aborted) return;
+        // The text now in the box (typing goes on while the data loads)
         const query = input.value.trim().toLowerCase();
         const target = query ? complete(input.dataset.securityFilter ?? '') : this.querySelector(`#security-${input.dataset.securityFilter}`);
         for (const row of target?.querySelectorAll<HTMLTableRowElement>('tbody tr') ?? []) {
           row.hidden = query ? !(row.textContent ?? '').toLowerCase().includes(query) : row.hasAttribute('data-security-extra');
         }
       }, { signal });
-      for (const button of this.querySelectorAll<HTMLButtonElement>('[data-security-show-all]')) button.addEventListener('click', () => {
+      for (const button of this.querySelectorAll<HTMLButtonElement>('[data-security-show-all]')) button.addEventListener('click', async () => {
+        if (!(await load()) || signal.aborted) return;
         const target = complete(button.dataset.securityShowAll ?? '');
         for (const row of target?.querySelectorAll<HTMLTableRowElement>('tbody tr[data-security-extra]') ?? []) {
           row.removeAttribute('data-security-extra');
@@ -104,11 +124,20 @@
         button.closest('[data-security-cap]')?.remove();
       }, { signal });
       // The finding choices of the tracking form come from the finding data (over a thousand of them)
-      for (const select of this.querySelectorAll<HTMLSelectElement>('select[data-security-finding-options]')) {
-        if (select.hasAttribute('data-security-filled')) continue;
-        select.setAttribute('data-security-filled', '');
-        select.append(...findings.map(f => Object.assign(document.createElement('option'), { value: f.key, textContent: `${f.id} · ${f.product}` })));
+      const choices = [...this.querySelectorAll<HTMLSelectElement>('select[data-security-finding-options]')];
+      function fillChoices() {
+        for (const select of choices) {
+          if (select.hasAttribute('data-security-filled')) continue;
+          select.setAttribute('data-security-filled', '');
+          select.append(...findings.map(f => Object.assign(document.createElement('option'), { value: f.key, textContent: `${f.id} · ${f.product}` })));
+        }
       }
+      for (const select of choices) for (const type of ['focus', 'pointerdown']) select.addEventListener(type, () => void load(), { signal });
+      if (typeof IntersectionObserver === 'function') {
+        const near = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { near.disconnect(); void load(); } }, { rootMargin: '800px 0px' });
+        near.observe(this);
+        signal.addEventListener('abort', () => near.disconnect());
+      } else void load();
       const values = (form: HTMLFormElement): Record<string, string> => Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value).trim().slice(0, 1000)]));
       for (const form of this.querySelectorAll<HTMLFormElement>('[data-security-case-form]')) form.addEventListener('submit', event => {
         event.preventDefault();
@@ -145,13 +174,14 @@
       const assess = () => {
         const target = this.querySelector('[data-security-package-results]'), status = this.querySelector('[data-security-package-status]');
         if (status) status.textContent = packages.length ? `已解析 ${packages.length} 個套件版本，OSV 結果含 ${scan.size} 個套件版本；只在本機比對。` : '尚未匯入套件清單。';
-        makeTable(target, ['套件／生態系', '使用版本', '比對結果', '漏洞／修補與限制'], SecurityTools.assess(packages, data.advisories ?? [], scan).map(r => [`${r.name} (${r.ecosystem})`, r.version, r.result, r.detail]));
+        makeTable(target, ['套件／生態系', '使用版本', '比對結果', '漏洞／修補與限制'], SecurityTools.assess(packages, advisories, scan).map(r => [`${r.name} (${r.ecosystem})`, r.version, r.result, r.detail]));
       };
       const packageInput = this.querySelector<HTMLInputElement>('[data-security-packages]');
       packageInput?.addEventListener('change', async () => {
         const request = ++packageRequest;
         try {
           const value = SecurityTools.packages(await readFile(packageInput));
+          if (!(await load())) throw new Error('漏洞資料尚未載入，請稍後再試。');
           if (request !== packageRequest || signal.aborted) return;
           packages = value; assess(); say('套件清單已在本機解析，沒有上傳。'); imported('packages', true);
         } catch (error) {
@@ -164,6 +194,7 @@
         const request = ++osvRequest;
         try {
           const value = SecurityTools.osv(await readFile(osvInput));
+          if (!(await load())) throw new Error('漏洞資料尚未載入，請稍後再試。');
           if (request !== osvRequest || signal.aborted) return;
           scan = value; assess(); say('OSV 結果已在本機匯入；只套用到完全相同的套件、生態系與版本。'); imported('osv', true);
         } catch (error) {

@@ -81,6 +81,7 @@ async function main(): Promise<void> {
   REFRESH_DEPS.willPublish = () => false;
   const { renderHTML } = await import('./render.js');
   const { PAGE_CSS } = await import('./render-styles.js');
+  const { SECURITY_DATA_FILE, securityData } = await import('./render-security-center.js');
   const { LEGAL_PAGES, renderLegalPage, renderStatusPage } = await import('./legal-pages.js');
   const { API_ENDPOINTS, buildApiFiles, legacyApiJson } = await import('./api.js');
   const { buildCalendar } = await import('./calendar.js');
@@ -129,6 +130,7 @@ async function main(): Promise<void> {
     await writeFile(path.join(dir, 'calendar.ics'), buildCalendar(data.timeline, SITE_URL));
     await writeFile(path.join(dir, 'feed.xml'), buildAtomFeed(data.tracked, SITE_URL, data.cachedAt));
     await writeFile(path.join(dir, 'notifications.json'), buildNotificationsJson(data.tracked, data.cachedAt));
+    await writeFile(path.join(dir, SECURITY_DATA_FILE), securityData(data).body);
     await writeFile(path.join(dir, 'health.json'), JSON.stringify({ status: 'ok', builtAt: data.cachedAt, sources: `${decision.healthy}/${decision.total}` }));
     // GitHub Pages runs Jekyll by default, which would skip files and folders starting with "_"
     await writeFile(path.join(dir, '.nojekyll'), '');

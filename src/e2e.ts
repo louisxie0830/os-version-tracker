@@ -17,6 +17,7 @@ import { buildAtomFeed, buildNotificationsJson } from './changes.js';
 import type { AllVersions } from './fetch-all.js';
 import { LEGAL_PAGES, renderLegalPage } from './legal-pages.js';
 import { renderHTML } from './render.js';
+import { SECURITY_DATA_FILE, securityData } from './render-security-center.js';
 import { PAGE_CSS } from './render-styles.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -99,6 +100,7 @@ async function buildFixtureSite(dir: string): Promise<void> {
   await writeFile(path.join(dir, 'calendar.ics'), buildCalendar(data.timeline, SITE_URL));
   await writeFile(path.join(dir, 'feed.xml'), buildAtomFeed(data.tracked, SITE_URL, data.cachedAt));
   await writeFile(path.join(dir, 'notifications.json'), buildNotificationsJson(data.tracked, data.cachedAt));
+  await writeFile(path.join(dir, SECURITY_DATA_FILE), securityData(data).body);
   await writeFile(path.join(dir, 'health.json'), JSON.stringify({ status: 'ok', builtAt: data.cachedAt }));
 }
 

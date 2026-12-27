@@ -209,3 +209,11 @@ test('offline.html is precached at install', () => {
   const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
   assert.match(source, /const PRECACHE = \['\.\/', 'offline\.html'/);
 });
+
+test('the security data comes from the network when online; offline, the last copy whatever its version', async () => {
+  const sw = loadWorker();
+  assert.equal(await sw.request(`${SCOPE}security-data.json?v=aaa`, 'cors'), 'page:/x/security-data.json@aaa');
+  assert.equal(await sw.request(`${SCOPE}security-data.json?v=bbb`, 'cors'), 'page:/x/security-data.json@bbb', 'a new snapshot is fetched, not the old copy');
+  sw.setOnline(false);
+  assert.equal(await sw.request(`${SCOPE}security-data.json?v=ccc`, 'cors'), 'page:/x/security-data.json@bbb', 'one entry, the newest copy');
+});

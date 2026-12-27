@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appleFindings, androidFindings, parseEpss, parseFinancialIndex, financialDetail, financialTimeline, securityFindings, FISAC_URL } from '../src/security-intelligence.ts';
 import { fetchSecurityReport, fetchFinancialNotices, fetchEpss, versionRangeStatus, type SecurityReport } from '../src/fetchers/security.ts';
 import { resetLastGood } from '../src/last-good.ts';
-import { renderSecurityCenter, SECURITY_TABLE_SHOWN } from '../src/render-security-center.ts';
+import { renderSecurityCenter, SECURITY_TABLE_SHOWN, securityData } from '../src/render-security-center.ts';
 import type { AllVersions } from '../src/fetch-all.ts';
 import { readFileSync } from 'node:fs';
 
@@ -108,7 +108,7 @@ test('unknown ranges and prereleases return pending instead of not affected', ()
   assert.equal(versionRangeStatus('1.2.3', undefined), null);
 });
 
-test('security center renders all eight views, old snapshots honestly, and escapes evidence including embedded JSON', () => {
+test('security center renders all eight views, old snapshots honestly, and escapes evidence and keeps data out of the page', () => {
   const data = JSON.parse(readFileSync(new URL('./fixtures/all-versions.json', import.meta.url), 'utf8')) as AllVersions;
   const report = empty();
   report.subsources = [{ id: 'test', label: '<script>x</script>', url: 'javascript:alert(1)', status: 'failed', checkedAt: at.toISOString(), count: 0, error: '<img src=x onerror=alert(1)>' }];
@@ -116,11 +116,13 @@ test('security center renders all eight views, old snapshots honestly, and escap
   const html = renderSecurityCenter({ ...data, security: report }, '<p>Existing cards</p>');
   assert.equal(html.match(/role="tabpanel"/g)?.length, 8); assert.match(html, /Existing cards/);
   assert.doesNotMatch(html, /href="javascript:|<script>x|<img src=x/);
-  assert.match(html, /\\u003c\/script>/); assert.match(html, /抓取失敗/);
+  // No data is embedded in the page any more: a notice id like "</script>" goes only to the JSON data file
+  assert.doesNotMatch(html, /<\/script>/); assert.match(html, /抓取失敗/);
+  assert.equal((JSON.parse(securityData({ ...data, security: report }).body) as { notices: Array<{ id: string }> }).notices[0].id, '</script>');
   assert.match(renderSecurityCenter({ ...data, security: null }, ''), /舊版快照未記錄/);
 });
 
-test('the finding tables carry only their first rows; the rest come from the page data, which has every finding', () => {
+test('the finding tables carry only their first rows; the rest come from the security data file, which has every finding', () => {
   const data = JSON.parse(readFileSync(new URL('./fixtures/all-versions.json', import.meta.url), 'utf8')) as AllVersions;
   const report = empty();
   const n = SECURITY_TABLE_SHOWN + 7;
@@ -139,7 +141,11 @@ test('the finding tables carry only their first rows; the rest come from the pag
   assert.match(html, new RegExp(`data-security-show-all="remediation">顯示全部 ${rows} 筆`));
   assert.match(html, new RegExp(`data-security-show-all="priority">顯示全部 ${rows} 筆`));
   // The page data has every finding, its EPSS score included, for the rows and the tracking choices
-  const payload = JSON.parse(html.match(/<script type="application\/json" data-security-data>([\s\S]*?)<\/script>/)![1]) as { findings: Array<{ id: string; key: string; epss?: unknown }> };
+  // The finding data is its own file, linked with its content's version; none of it is in the page
+  const file = securityData({ ...data, security: report });
+  assert.match(html, new RegExp(`<security-center data-src="security-data\\.json\\?v=${file.version}">`));
+  assert.doesNotMatch(html, /data-security-data|"advisories":/);
+  const payload = JSON.parse(file.body) as { findings: Array<{ id: string; key: string; epss?: unknown }> };
   assert.equal(payload.findings.length, rows);
   assert.deepEqual(payload.findings.find(f => f.id === 'GHSA-test-0')?.epss, { score: 0.5, percentile: 0.9, date: '2026-11-02' });
   assert.match(html, /<select data-security-finding-options name="subject">/);

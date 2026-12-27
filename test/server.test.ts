@@ -471,3 +471,19 @@ test('every page script in SCRIPTS is served from where the resolver says (compo
   }
   for (const path of ['/components.js', '/public/app.js', '/scripts/page-probe.js', '/browser/bank-table.js', '/dist/browser/bank-table.js', '/bank-table.ts', '/src/browser/bank-table.ts', '/server.js']) assert.equal((await get(path)).status, 404, path);
 });
+
+test('the security data the page links is served, versioned copies cached for good and a bare request revalidated', async () => {
+  const page = await get('/');
+  const link = page.body.match(/<security-center data-src="(security-data\.json\?v=[0-9a-f]{12})">/)?.[1];
+  assert.ok(link, 'the page links the security data with its version');
+  const versioned = await get(`/${link}`);
+  assert.equal(versioned.status, 200);
+  assert.match(versioned.type, /application\/json/);
+  const data = JSON.parse(versioned.body) as { advisories: unknown[]; findings: unknown[]; notices: unknown[] };
+  assert.ok(Array.isArray(data.advisories) && Array.isArray(data.findings) && Array.isArray(data.notices));
+  assert.match(String(versioned.headers['cache-control']), /immutable/);
+  const bare = await get('/security-data.json');
+  assert.equal(bare.body, versioned.body);
+  assert.equal(bare.headers['cache-control'], 'no-cache');
+  assert.equal((await get('/security-data.json?v=000000000000')).headers['cache-control'], 'no-cache', 'another snapshot\'s version is not cached for good');
+});
