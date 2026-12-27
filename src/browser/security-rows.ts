@@ -5,7 +5,7 @@
 
 interface SecurityRowFinding {
   id: string; cve?: string; product: string; component?: string; platform: string; affected?: string; fixed?: string;
-  action?: string; severity?: string; cvss?: number; exploited: boolean; date: string; url: string; key: string;
+  action?: string; severity?: string; cvss?: number; exploited: boolean; date: string; url: string;
   epss?: { score: number; percentile: number; date: string };
 }
 
@@ -35,7 +35,6 @@ const SecurityRows = (() => {
     [link(f.url, f.id), div(f.product)],
     [`${f.severity ?? '未提供分級'}${f.cvss !== undefined ? ` · ${f.cvss.toFixed(1)}/10` : ' · CVSS 未提供'}`],
     f.epss ? [`${(f.epss.score * 100).toFixed(2)}%`, div(`百分位 ${(f.epss.percentile * 100).toFixed(1)} · ${f.epss.date}`, 'tl-source')] : ['未取得評分'],
-    [{ tag: 'span', attrs: { 'data-security-state': f.key }, kids: ['待確認適用性'] }],
   ];
   /** The cells of finding `i` in the table `kind` (remediation or priority), or null for another table */
   const cells = (kind: string, f: SecurityRowFinding, i: number): SecurityRowNode[][] | null =>

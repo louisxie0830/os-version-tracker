@@ -120,7 +120,8 @@ test('security center renders all five views, old snapshots honestly, and escape
   assert.doesNotMatch(html, /href="javascript:|<script>x|<img src=x/);
   // No data is embedded in the page any more: a notice id like "</script>" goes only to the JSON data file
   assert.doesNotMatch(html, /<\/script>/); assert.match(html, /抓取失敗/);
-  assert.equal((JSON.parse(securityData({ ...data, security: report }).body) as { notices: Array<{ id: string }> }).notices[0].id, '</script>');
+  assert.doesNotMatch(securityData({ ...data, security: report }).body, /"notices"/, 'nothing in the data file is for the removed tracking form');
+  assert.doesNotMatch(html, /data-security-state|個人追蹤|適用性與處理/, 'no personal tracking columns');
   assert.match(renderSecurityCenter({ ...data, security: null }, ''), /舊版快照未記錄/);
 });
 
@@ -142,14 +143,13 @@ test('the finding tables carry only their first rows; the rest come from the sec
   assert.doesNotMatch(html, /data-security-extra/);
   assert.match(html, new RegExp(`data-security-show-all="remediation">顯示全部 ${rows} 筆`));
   assert.match(html, new RegExp(`data-security-show-all="priority">顯示全部 ${rows} 筆`));
-  // The page data has every finding, its EPSS score included, for the rows and the tracking choices
+  // The page data has every finding, its EPSS score included, for the rows
   // The finding data is its own file, linked with its content's version; none of it is in the page
   const file = securityData({ ...data, security: report });
   assert.match(html, new RegExp(`<security-center data-src="security-data\\.json\\?v=${file.version}">`));
   assert.doesNotMatch(html, /data-security-data|"advisories":/);
-  const payload = JSON.parse(file.body) as { findings: Array<{ id: string; key: string; epss?: unknown }> };
+  const payload = JSON.parse(file.body) as { findings: Array<{ id: string; epss?: unknown }> };
   assert.equal(payload.findings.length, rows);
   assert.deepEqual(payload.findings.find(f => f.id === 'GHSA-test-0')?.epss, { score: 0.5, percentile: 0.9, date: '2026-11-02' });
-  assert.match(html, /<select data-security-finding-options name="subject">/);
-  assert.doesNotMatch(html, /<option value="GHSA-test-/, 'finding choices are added by the browser');
+  assert.doesNotMatch(html, /data-security-finding-options|<option value="GHSA-test-/, 'no tracking choices');
 });

@@ -466,7 +466,6 @@
   async function securityInteractions() {
     const center = document.querySelector('security-center');
     if (!center) return;
-    const storageKey = 'osvt-security-workspace-v1', previous = localStorage.getItem(storageKey);
     const tick = () => wait(30);
     try {
       const tabs = [...center.querySelectorAll('[data-security-tab]')];
@@ -478,11 +477,6 @@
         overflow(` (security ${tab.dataset.securityTab})`);
       }
       const open = name => center.querySelector(`[data-security-tab="${name}"]`).click();
-      open('incidents');
-      const caseForm = center.querySelector('[data-security-case-form]');
-      for (const [name, value] of Object.entries({subject:'manual',title:'E2E incident',bank:'E2E bank',service:'E2E mobile service',occurredAt:'2026-11-20T09:30',recoveredAt:'2026-11-20T12:00',evidence:'E2E official notice'})) caseForm.elements.namedItem(name).value=value;
-      caseForm.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); await tick();
-      if (!center.querySelector('[data-security-case-list]').textContent.includes('E2E mobile service') || !JSON.parse(localStorage.getItem(storageKey)).cases.some(c => c.recoveredAt === '2026-11-20T12:00')) add('security incident','structured event and recovery evidence was not retained');
       // The finding tables carry their first rows; filtering and "顯示全部" build the rest from the finding data,
       // its own file, fetched once the security center is near the screen or first needed
       const source = center.getAttribute('data-src');
@@ -490,10 +484,6 @@
       if (!source) add('security rows', 'no data-src on the security center');
       // The handlers wait for the data file: give them until what they change is there, at most 3s
       const settle = async done => { for (let t = 0; t < 100 && !done(); t++) await tick(); };
-      const subjects = center.querySelector('select[data-security-finding-options]');
-      const choiceCount = () => subjects.querySelectorAll('option[value]:not([value="manual"])').length;
-      if (subjects) { subjects.dispatchEvent(new Event('focus')); await settle(() => choiceCount() === findings.length); }
-      if (subjects && choiceCount() !== findings.length) add('security rows', `tracking choices: ${subjects.options.length - 1} of ${findings.length} findings`);
       for (const kind of ['remediation', 'priority']) {
         const table = center.querySelector(`#security-${kind}`);
         const shownRows = () => [...table.querySelectorAll('tbody tr')].filter(r => !r.hidden);
@@ -515,8 +505,8 @@
         overflow(` (security ${kind}, all rows)`);
       }
       open('overview');
-    } finally {
-      if (previous === null) localStorage.removeItem(storageKey); else localStorage.setItem(storageKey,previous);
+    } catch (error) {
+      add('security center', String(error));
     }
   }
 
