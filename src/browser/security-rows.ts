@@ -31,7 +31,7 @@ const SecurityRows = (() => {
     [f.exploited ? urgent('span', '已有利用紀錄／原廠警示') : '目前收錄資料未標示；不代表未遭利用'],
   ];
   const priority = (f: SecurityRowFinding, i: number): SecurityRowNode[][] => [
-    [String(i + 1), ...(f.exploited ? [urgent('div', '先核對已遭利用項目')] : [])],
+    [{ tag: 'span', cls: 'priority-rank', kids: [String(i + 1)] }, ...(f.exploited ? [urgent('span', '已遭利用')] : [])],
     [link(f.url, f.id), div(f.product)],
     [`${f.severity ?? '未提供分級'}${f.cvss !== undefined ? ` · ${f.cvss.toFixed(1)}/10` : ' · CVSS 未提供'}`],
     f.epss ? [`${(f.epss.score * 100).toFixed(2)}%`, div(`百分位 ${(f.epss.percentile * 100).toFixed(1)} · ${f.epss.date}`, 'tl-source')] : ['未取得評分'],

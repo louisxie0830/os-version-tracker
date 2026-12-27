@@ -46,7 +46,7 @@ export function remediationCells(f: SecurityFinding): string[] {
   ];
 }
 export function priorityCells(f: SecurityFinding, i: number, score?: EpssScore): string[] {
-  return [`${i + 1}${f.exploited ? '<div class="status status-urgent">先核對已遭利用項目</div>' : ''}`,
+  return [`<span class="priority-rank">${i + 1}</span>${f.exploited ? '<span class="status status-urgent">已遭利用</span>' : ''}`,
     `${externalLink(f.url, esc(f.id))}<div>${esc(f.product)}</div>`,
     `${esc(f.severity ?? '未提供分級')}${f.cvss !== undefined ? ` · ${f.cvss.toFixed(1)}/10` : ' · CVSS 未提供'}`,
     score ? `${(score.score * 100).toFixed(2)}%<div class="tl-source">百分位 ${(score.percentile * 100).toFixed(1)} · ${esc(score.date)}</div>` : '未取得評分'];

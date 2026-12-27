@@ -18,7 +18,10 @@ export const PAGE_CSS = `
 .security-search input { width: 100%; min-width: 0; max-width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
 .security-search { max-width: 420px; margin: 12px 0; }
 .security-table { width: 100%; }
-.security-table td { white-space: normal; overflow-wrap: break-word; max-width: 34ch; }
+.security-table td { white-space: normal; overflow-wrap: break-word; max-width: 34ch; vertical-align: top; }
+/* A row's rank and, when exploited, its flag on one line: the column stays narrow */
+#security-priority td:first-child { white-space: nowrap; }
+.priority-rank { display: inline-block; min-width: 1.6em; font-variant-numeric: tabular-nums; }
 /* Short values read whole: a severity with its CVSS, an EPSS percentile with its date. A long word still breaks
    (break-word), but no longer lets the table squeeze a column to a few characters */
 #security-priority td:nth-child(3), #security-priority td:nth-child(4) .tl-source { white-space: nowrap; }
