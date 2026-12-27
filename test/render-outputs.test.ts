@@ -284,7 +284,8 @@ test('crashes section: absent without data; GitHub and Stack Overflow items cred
   assert.match(html, /status-urgent">已知問題<\/span>/);
   assert.ok(html.includes('Known &lt;issue&gt;'));
   assert.match(html, /目前沒有相關的閃退紀錄/, 'an empty list says so');
-  assert.match(html, /顯示 10 \/ 11 項/, 'SDK list limited to 10');
+  assert.match(html, /共 11 項（顯示前 10 項）/, 'SDK list limited to 10');
+  assert.match(html, /<span class="case-count">已知問題 1<\/span>/, 'release notes count each kind');
   assert.match(html, /新系統相關/);
   assert.match(html, /2026\/10\/10 回報 · 👍 3 · 💬 1 · 作者 <a lang="en" href="https:\/\/github\.com\/octocat"/);
   assert.match(html, /2026\/10\/10 發問 · ▲ 7 · 回答 2 · 作者 <a lang="en" href="https:\/\/stackoverflow\.com\/users\/1"[^>]*>dev<\/a> · <a lang="en" href="https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\/"/);
@@ -317,7 +318,8 @@ test('Cordova platform cards: Node requirement, breaking changes and fixes cappe
   assert.ok(html.includes('break 7') && !html.includes('break 8'), 'at most 8 breaking changes');
   assert.match(html, /另有 2 項，見 release notes/);
   assert.ok(html.includes('fix &lt;a&gt;'), 'release notes text escaped');
-  assert.match(html, /需要 Node 未標示/, 'missing engines.node');
+  assert.match(html, /需要 Node （未標示）/, 'missing engines.node');
+  assert.match(html, /需要 Node 20\.17\.0 以上/, 'a plain lower bound reads as words');
   assert.match(html, /cordova-android 15\.0\.0<\/span>\s*<span class="case-count"><\/span>/, 'no release date: nothing shown');
 });
 
@@ -333,13 +335,41 @@ test('Cordova plugins: required platform versions and the known vulnerabilities,
       cordovaAdvisory('cordova-ios', '< 7.1.1', '7.1.1'),
     ] },
   });
-  assert.match(html, /<td data-label="需要平台">android &gt;=12\.0\.0、ios &gt;=7\.0\.0<\/td>/, 'the CLI requirement is left out, platforms shortened');
-  assert.match(html, /<td data-label="需要平台">—<\/td>/, 'no requirements: a dash');
+  assert.match(html, /<td data-label="最低平台版本"><div class="nowrap">cordova-android 12\.0\.0 以上<\/div><div class="nowrap">cordova-ios 7\.0\.0 以上<\/div><\/td>/, 'the CLI requirement is left out, one platform a line');
+  assert.match(html, /<td data-label="最低平台版本"><span class="tl-source">沒有標示<\/span><\/td>/, 'no requirements: said so');
   assert.match(html, /camera[\s\S]*?最新版仍受影響[\s\S]*?&lt; 9\.0\.0 受影響/);
-  assert.match(html, /file[\s\S]*?status-info">低<\/span>[\s\S]*?6\.0\.2 修正/, 'fixed long ago: its severity, not "affected"');
-  assert.match(html, /cordova-ios 8\.0\.1[\s\S]*?已知漏洞[\s\S]*?7\.1\.1 修正/, 'platform card lists its own advisories');
+  assert.match(html, /file[\s\S]*?<details class="advisory-history"><summary><span class="status status-ok">最新版 8\.1\.0 已修正<\/span> 過去的漏洞 1 筆<\/summary>[\s\S]*?status-info">低<\/span>[\s\S]*?6\.0\.2 修正/, 'fixed long ago: folded away under "fixed", with its severity');
+  assert.match(html, /cordova-ios 8\.0\.1[\s\S]*?資安狀態[\s\S]*?7\.1\.1 修正/, 'platform card lists its own advisories');
   const clean = renderCordovaSection({ ...snapshot, crashes: null, cordova: cordova(), security: security() });
   assert.match(clean, /沒有已知漏洞/);
+});
+
+test('release notes read plainly: commit prefixes, PR numbers and Apple tracking numbers dropped; ranges in words', async () => {
+  const { releaseNote, versionNeed, crashTitle } = await import('../src/render-security.ts');
+  assert.equal(releaseNote('chore(npm)!: bump cordova-common@6.0.0 (#1234)'), 'bump cordova-common@6.0.0');
+  assert.equal(releaseNote('refactor!(SPM): rename Swift package'), 'rename Swift package');
+  assert.equal(releaseNote('Use an ASCII EXECUTABLE_NAME'), 'Use an ASCII EXECUTABLE_NAME', 'plain lines unchanged');
+  assert.equal(releaseNote('fix: '), 'fix:', 'never empty');
+  assert.equal(versionNeed('>=12.0.0'), '12.0.0 以上');
+  assert.equal(versionNeed('^20.17.0 || >=22.9.0'), '<code>^20.17.0 || &gt;=22.9.0</code>', 'compound ranges kept exactly');
+  assert.equal(crashTitle('Writing Tools becomes unresponsive. (177097101)'), 'Writing Tools becomes unresponsive.');
+  assert.equal(crashTitle('Crash in iOS 18 (2026)'), 'Crash in iOS 18 (2026)', 'short numbers are content');
+});
+
+test('official crash notes: open problems first, one heading per component, each entry keeps its new-item key', () => {
+  const item = (kind: 'known' | 'fixed', context: string, title: string) => crash({ source: 'iOS release notes', kind, context, title, url: `https://developer.apple.com/${title.slice(0, 6)}`, newOs: false });
+  const html = renderCrashesSection({ ...snapshot, crashes: { ios: [
+    item('fixed', 'Xcode 27.3 · Instruments', 'hang A (100000001)'), item('fixed', 'Xcode 27.3 · Instruments', 'hang B'),
+    item('known', 'iOS 27 · Writing Tools', 'still broken'), item('fixed', 'Xcode 27.3 · Previews', 'crash C'),
+  ], android: [], sdks: [], community: [], cordova: [] } });
+  const ios = html.slice(0, html.indexOf('Android'));
+  assert.ok(ios.indexOf('still broken') < ios.indexOf('hang A'), 'known issue first');
+  assert.match(ios, /Xcode 27\.3 · Instruments · 2 項<\/span>/);
+  assert.equal(ios.match(/class="crash-group"/g)?.length, 3);
+  assert.equal(ios.match(/data-key="crash:/g)?.length, 4);
+  assert.match(ios, /已知問題 1 · 已修復 3/);
+  assert.match(ios, />hang A<\/(a|span)>/, 'tracking number dropped from the shown title');
+  assert.match(ios, /data-key="crash:[^"]*hang A \(100000001\)"/, 'the new-item key keeps the original title, so nothing re-highlights');
 });
 
 test('framework version tables stack into cards on a phone instead of being cut off', () => {

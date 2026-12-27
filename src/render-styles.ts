@@ -709,6 +709,12 @@ a.case-count:hover { text-decoration: underline; }
 .crash-title { font-size: 0.84375rem; font-weight: 600; color: var(--ink); text-decoration: none; line-height: 1.5; }
 .crash-title:hover { color: var(--accent-deep); text-decoration: underline; }
 .cordova-notes { margin-top: 10px; }
+.advisory-history { margin-top: 4px; font-size: 0.8125rem; }
+.advisory-history summary { cursor: pointer; color: var(--ink-2); }
+.advisory-history[open] summary { margin-bottom: 4px; }
+.crash-group { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.crash-list .crash-group > li { display: block; padding: 0 0 0 12px; border-left: 2px solid var(--line); border-top: 0; }
+.crash-group .status { margin-right: 6px; }
 .plugin-advisory { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 2px 0; font-size: 0.8125rem; }
 .plugin-advisory .status { min-width: 0; }
 .cordova-notes-title { font-size: 0.78125rem; font-weight: 600; color: var(--ink); }

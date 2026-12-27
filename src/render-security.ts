@@ -16,22 +16,56 @@ const CRASH_KIND: Record<CrashItem['kind'], { label: string; status: ActionStatu
   reported: { label: '社群回報', status: 'upcoming' },
 };
 
-function renderCrashList(title: string, items: CrashItem[], note: string, limit = 8): string {
-  const list = items.length
-    ? `<ul class="crash-list" data-search-rows>${items.slice(0, limit).map(c => `<li data-key="crash:${esc(c.url)}:${esc(c.title.slice(0, 40))}">
+/** Apple's release notes end each entry with its internal tracking number "(177097101)": no use to a reader */
+export const crashTitle = (title: string): string => title.replace(/\s*\((?:FB)?\d{6,}\)\s*$/, '');
+
+function crashMeta(c: CrashItem): string {
+  if (c.source !== 'GitHub' && c.source !== 'Stack Overflow') return '';
+  return `<div class="tl-source">${c.date ? `${esc(displayDate(c.date))} ${c.source === 'GitHub' ? '回報' : '發問'} · ` : ''}${c.source === 'GitHub' ? '👍' : (c.reactions ?? 0) < 0 ? '▼' : '▲'} ${Math.abs(c.reactions ?? 0)} · ${c.source === 'GitHub' ? '💬' : '回答'} ${c.comments ?? 0}${c.author ? ` · 作者 ${externalLink(c.author.url, esc(c.author.name))}` : ''}${c.source === 'Stack Overflow' ? ` · ${externalLink('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA')}` : ''}</div>`;
+}
+const crashKey = (c: CrashItem) => `crash:${esc(c.url)}:${esc(c.title.slice(0, 40))}`;
+
+/**
+ * A card of crash items. Official release notes (`grouped`) list open problems first, and entries of one kind
+ * from one component ("已修復 · Xcode 27.3 · Instruments") under one heading instead of repeating it; the
+ * header counts each kind. Community lists are all reports, so only "新系統相關" is marked on them
+ */
+function renderCrashList(title: string, items: CrashItem[], note: string, limit = 8, grouped = false): string {
+  const ordered = grouped ? [...items].sort((a, b) => Number(b.kind === 'known') - Number(a.kind === 'known')) : items;
+  const shown = ordered.slice(0, limit);
+  const newOs = (c: CrashItem) => (c.newOs ? '<span class="status status-urgent">新系統相關</span>' : '');
+  let list: string;
+  if (!items.length) list = '<div class="case-body empty">目前沒有相關的閃退紀錄。</div>';
+  else if (grouped) {
+    const groups: CrashItem[][] = [];
+    for (const c of shown) {
+      const last = groups.at(-1);
+      if (last && last[0].kind === c.kind && last[0].context === c.context) last.push(c); else groups.push([c]);
+    }
+    list = `<ul class="crash-list" data-search-rows>${groups.map(g => `<li>
         <div class="tl-head">
-          <span class="status status-${CRASH_KIND[c.kind].status}">${CRASH_KIND[c.kind].label}</span>
-          ${c.newOs ? '<span class="status status-urgent">新系統相關</span>' : ''}
+          <span class="status status-${CRASH_KIND[g[0].kind].status}">${CRASH_KIND[g[0].kind].label}</span>
+          <span class="crash-context">${esc(g[0].context)}${g.length > 1 ? ` · ${g.length} 項` : ''}</span>
+        </div>
+        <ul class="crash-group">${g.map(c => `<li data-key="${crashKey(c)}">${newOs(c)}${externalLink(c.url, esc(crashTitle(c.title)), 'crash-title')}</li>`).join('')}</ul>
+      </li>`).join('')}</ul>`;
+  } else {
+    list = `<ul class="crash-list" data-search-rows>${shown.map(c => `<li data-key="${crashKey(c)}">
+        <div class="tl-head">
+          ${c.kind === 'reported' ? '' : `<span class="status status-${CRASH_KIND[c.kind].status}">${CRASH_KIND[c.kind].label}</span>`}
+          ${newOs(c)}
           <span class="crash-context">${esc(c.context)}</span>
         </div>
-        ${externalLink(c.url, `${esc(c.title)}`, 'crash-title')}
-        ${c.source === 'GitHub' || c.source === 'Stack Overflow' ? `<div class="tl-source">${c.date ? `${esc(displayDate(c.date))} ${c.source === 'GitHub' ? '回報' : '發問'} · ` : ''}${c.source === 'GitHub' ? '👍' : (c.reactions ?? 0) < 0 ? '▼' : '▲'} ${Math.abs(c.reactions ?? 0)} · ${c.source === 'GitHub' ? '💬' : '回答'} ${c.comments ?? 0}${c.author ? ` · 作者 ${externalLink(c.author.url, esc(c.author.name))}` : ''}${c.source === 'Stack Overflow' ? ` · ${externalLink('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA')}` : ''}</div>` : ''}
-      </li>`).join('')}</ul>`
-    : '<div class="case-body empty">目前沒有相關的閃退紀錄。</div>';
+        ${externalLink(c.url, esc(crashTitle(c.title)), 'crash-title')}
+        ${crashMeta(c)}
+      </li>`).join('')}</ul>`;
+  }
+  const kinds = grouped ? (['known', 'fixed', 'reported'] as const).map(k => [k, items.filter(c => c.kind === k).length] as const).filter(([, n]) => n) : [];
+  const count = kinds.length ? kinds.map(([k, n]) => `${CRASH_KIND[k].label} ${n}`).join(' · ') : items.length ? `共 ${items.length} 項` : '';
   return `<div class="case">
     <div class="case-head">
       <span class="case-no">${title}</span>
-      <span class="case-count">${items.length > limit ? `顯示 ${limit} / ${items.length} 項` : items.length ? `共 ${items.length} 項` : ''}</span>
+      <span class="case-count">${count}${items.length > limit ? `（顯示前 ${limit} 項）` : ''}</span>
     </div>
     ${list}
     <div class="crash-note">${note}</div>
@@ -47,8 +81,8 @@ export function renderCrashesSection(data: AllVersions): string {
     <h2>閃退與當機</h2>
     <p class="table-note">從官方 release notes 整理出與閃退、當機、無回應相關的已知問題與修正，加上熱門 SDK 在 GitHub 上近 30 天的閃退回報，以及 Stack Overflow 上的社群討論。升級系統或 SDK 前可以先看這裡。</p>
     <div class="crash-grid">
-      ${renderCrashList(`iOS ${iosMajor ?? ''} 與 Xcode`, c.ios, 'Apple 官方 release notes 的 Known Issues / Resolved Issues')}
-      ${renderCrashList(`Android ${androidMajor ?? ''}`, c.android, 'Android 官方 release notes（最新 QPR beta）的已知問題與修正')}
+      ${renderCrashList(`iOS ${iosMajor ?? ''} 與 Xcode`, c.ios, 'Apple 官方 release notes 的 Known Issues / Resolved Issues；尚未修復的排在前面', 8, true)}
+      ${renderCrashList(`Android ${androidMajor ?? ''}`, c.android, 'Android 官方 release notes（最新 QPR beta）的已知問題與修正；尚未修復的排在前面', 8, true)}
       ${renderCrashList('熱門 SDK（GitHub 近 30 天）', c.sdks, 'Firebase、Facebook、React Native、Flutter、Lottie、Glide、OkHttp、Sentry 等 18 個 repo；社群回報，未必已確認', 10)}
       ${renderCrashList('社群討論（Stack Overflow 近 90 天）', c.community, '依票數與回答數排序；標題含閃退、當機、無回應的 iOS / Android / 跨平台問題')}
     </div>
@@ -63,9 +97,21 @@ export function renderCrashesSection(data: AllVersions): string {
   </section>`;
 }
 
+/**
+ * A release-note line without its commit prefix and pull request number: "chore(npm)!: bump cordova-common@6.0.0
+ * (#1234)" reads "bump cordova-common@6.0.0". The words themselves are kept as written
+ */
+export const releaseNote = (line: string): string => line.replace(/^\s*[a-z]+!?(?:\([^)]*\))?!?\s*:\s*/i, '').replace(/\s*\(#\d+\)\s*$/, '').trim() || line.trim();
+
+/** An npm range as a reader says it: ">=12.0.0" is "12.0.0 以上"; anything else stays as written, as code */
+export const versionNeed = (range: string): string => {
+  const plain = range.trim().match(/^>=\s*(\d+(?:\.\d+)*)$/);
+  return plain ? `${esc(plain[1])} 以上` : `<code>${esc(range)}</code>`;
+};
+
 function renderCordovaPlatform(p: CordovaPlatform, advisories = ''): string {
   const notes = (title: string, items: string[], limit: number) => items.length
-    ? `<div class="cordova-notes"><div class="cordova-notes-title">${title}</div><ul>${items.slice(0, limit).map(i => `<li>${esc(i)}</li>`).join('')}</ul>${items.length > limit ? `<div class="tl-source">另有 ${items.length - limit} 項，見 release notes</div>` : ''}</div>`
+    ? `<div class="cordova-notes"><div class="cordova-notes-title">${title}</div><ul>${items.slice(0, limit).map(i => `<li lang="en">${esc(releaseNote(i))}</li>`).join('')}</ul>${items.length > limit ? `<div class="tl-source">另有 ${items.length - limit} 項，見 release notes</div>` : ''}</div>`
     : '';
   return `<div class="case">
     <div class="case-head">
@@ -73,8 +119,8 @@ function renderCordovaPlatform(p: CordovaPlatform, advisories = ''): string {
       <span class="case-count">${p.releasedAt ? `${esc(displayDate(p.releasedAt))} 發布` : ''}</span>
     </div>
     <div class="case-body">
-      <div class="action-detail">需要 Node ${esc(p.node ?? '未標示')}</div>
-      ${advisories ? `<div class="cordova-notes"><div class="cordova-notes-title">已知漏洞</div>${advisories}</div>` : ''}
+      <div class="action-detail">需要 Node ${p.node ? versionNeed(p.node) : '（未標示）'}</div>
+      ${advisories ? `<div class="cordova-notes"><div class="cordova-notes-title">資安狀態</div>${advisories}</div>` : ''}
       ${notes(`從 ${esc(p.majorRelease)} 之前的版本升級：破壞性變更`, p.breaking, 8)}
       ${notes(`${esc(p.latest)} 修正的問題`, p.fixes, 6)}
       <div class="tl-source">${externalLink(p.notesUrl, '完整 release notes')} · ${externalLink(p.issuesUrl, 'GitHub issues')}</div>
@@ -89,35 +135,45 @@ export function advisoriesFor(data: AllVersions, pkg: string): Array<{ advisory:
     .map(r => ({ advisory, vulnerable: r.vulnerable, patched: r.patched })));
 }
 
-export function renderAdvisoryNotes(data: AllVersions, pkg: string, latest: string): string {
-  const found = advisoriesFor(data, pkg);
-  if (!found.length) return '<span class="tl-source">沒有已知漏洞</span>';
-  return found.map(({ advisory: a, vulnerable, patched }) => {
-    const stillAffected = versionRangeStatus(latest, vulnerable);
-    return `<div class="plugin-advisory">
-      <span class="status status-${stillAffected ? 'urgent' : SEVERITY[a.severity].status}">${stillAffected === null ? '適用版本待確認' : stillAffected ? '最新版仍受影響' : SEVERITY[a.severity].label}</span>
+const advisoryRow = (a: SdkAdvisory, vulnerable: string | undefined, patched: string | undefined, label: string, status: string) => `<div class="plugin-advisory">
+      <span class="status status-${status}">${label}</span>
       ${externalLink(a.url, esc(vulnerable ? `${vulnerable} 受影響` : a.summary))}${patched ? `<span class="tl-source">${esc(patched)} 修正${a.cve ? ` · ${esc(a.cve)}` : ''}</span>` : ''}
     </div>`;
-  }).join('');
+
+/**
+ * What the known advisories mean for the latest version, first: still affected, not sure, or fixed. Advisories
+ * the latest version is no longer in stay listed, folded away, so an old fix doesn't read as a current risk
+ */
+export function renderAdvisoryNotes(data: AllVersions, pkg: string, latest: string): string {
+  const found = advisoriesFor(data, pkg).map(f => ({ ...f, affected: versionRangeStatus(latest, f.vulnerable) }));
+  if (!found.length) return '<span class="status status-ok">沒有已知漏洞</span>';
+  const current = found.filter(f => f.affected !== false);
+  const past = found.filter(f => f.affected === false);
+  const rows = current.map(({ advisory: a, vulnerable, patched, affected }) => advisoryRow(a, vulnerable, patched, affected ? '最新版仍受影響' : '適用版本待確認', affected ? 'urgent' : SEVERITY[a.severity].status));
+  const history = past.length
+    ? `<details class="advisory-history"><summary>${current.length ? '' : `<span class="status status-ok">最新版 ${esc(latest)} 已修正</span> `}過去的漏洞 ${past.length} 筆</summary>${past.map(({ advisory: a, vulnerable, patched }) => advisoryRow(a, vulnerable, patched, SEVERITY[a.severity].label, SEVERITY[a.severity].status)).join('')}</details>`
+    : '';
+  return rows.join('') + history;
 }
 
 function renderCordovaPlugins(data: AllVersions): string {
   const plugins = data.cordova?.plugins ?? [];
   if (!plugins.length) return '';
+  // One line per platform: "cordova-ios 5.1.0 以上"
   const requires = (r: Record<string, string>) => Object.entries(r)
     .filter(([k]) => k !== 'cordova')
-    .map(([k, v]) => `${k.replace('cordova-', '')} ${v}`)
-    .join('、') || '—';
+    .map(([k, v]) => `<div class="nowrap">${esc(k.startsWith('cordova-') ? k : `cordova-${k}`)} ${versionNeed(v)}</div>`)
+    .join('') || '<span class="tl-source">沒有標示</span>';
   const rows = plugins.map(p => `<tr>
       <td class="row-title" data-label="Plugin">${externalLink(p.repoUrl, esc(p.name.replace('cordova-plugin-', '')))}</td>
       <td data-label="最新版"><code>${esc(p.latest)}</code></td>
-      <td data-label="需要平台">${esc(requires(p.requires))}</td>
-      <td class="wrap-cell" data-label="已知漏洞">${renderAdvisoryNotes(data, p.name, p.latest)}</td>
+      <td data-label="最低平台版本">${requires(p.requires)}</td>
+      <td class="wrap-cell" data-label="資安狀態">${renderAdvisoryNotes(data, p.name, p.latest)}</td>
     </tr>`).join('');
   return `<h3 class="subhead">核心 plugin</h3>
-    <p class="table-note">最新版本與它需要的最低平台版本（取自 npm 的 cordovaDependencies），以及 GitHub Advisory Database 的已知漏洞與修正版本。專案用的版本低於「修正」版本就受影響。</p>
+    <p class="table-note">最新版本與它需要的最低 cordova-ios / cordova-android 版本（取自 npm 的 cordovaDependencies）。資安狀態先說最新版是否受影響；過去的漏洞收合在下方，專案用的版本低於「修正」版本就仍受影響。</p>
     <div class="table-wrap"><table class="compat-table stack-on-mobile">
-      <thead><tr><th>Plugin</th><th>最新版</th><th>需要平台</th><th>已知漏洞</th></tr></thead>
+      <thead><tr><th>Plugin</th><th>最新版</th><th>最低平台版本</th><th>資安狀態</th></tr></thead>
       <tbody data-search-rows>${rows}</tbody>
     </table></div>`;
 }
