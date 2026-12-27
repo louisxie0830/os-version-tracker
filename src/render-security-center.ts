@@ -104,7 +104,7 @@ export function renderSecurityCenter(data: AllVersions, existing: string): strin
       <label class="security-file">匯入鎖定檔或 SBOM（JSON，最多 5 MB）<input type="file" accept=".json,.resolved,application/json" data-security-packages></label>
       <label class="security-file">匯入行內 OSV-Scanner JSON 結果（選填，最多 5 MB）<input type="file" accept=".json,application/json" data-security-osv></label>
       <p data-security-package-status role="status">尚未匯入套件清單。</p><div data-security-package-results></div>
-      <details class="security-details"><summary>如何取得完整掃描結果</summary><p>可在你的環境使用 OSV-Scanner 掃描，再匯入 JSON 結果；本站不會將套件名稱或版本送往外部服務。</p><pre><code>osv-scanner scan source --lockfile=package-lock.json --format=json &gt; osv-results.json</code></pre><p>${externalLink('https://google.github.io/osv-scanner/usage/scan-source', '官方掃描說明')} · ${externalLink('https://google.github.io/osv-scanner/usage/offline', '官方離線模式')}</p></details>`],
+      <details class="security-details"><summary>如何取得完整掃描結果</summary><p>可在你的環境使用 OSV-Scanner 掃描，再匯入 JSON 結果；本站不會將套件名稱或版本送往外部服務。</p><pre><code>osv-scanner scan source --lockfile=package-lock.json --format=json &gt; osv-results.json</code></pre><p>${externalLink('https://google.github.io/osv-scanner/usage/scan-source', '官方掃描說明')} · ${externalLink('https://google.github.io/osv-scanner/usage/offline-mode/', '官方離線模式')}</p></details>`],
     ['verification', '安全驗證', `<h3>行動 App 安全驗證紀錄</h3><p class="table-note">依 OWASP MASVS 分類，記錄 App／版本、測試、日期、結果與證據。預設待驗證；通過與不適用須有說明。紀錄只保存在此瀏覽器，不是本站認證。${externalLink('https://mas.owasp.org/MASVS/', 'OWASP MASVS')}</p>
       <form data-security-verification-form class="security-form">
         ${field('App／版本／測試環境', 'target', 'text', 'required maxlength="300"')}

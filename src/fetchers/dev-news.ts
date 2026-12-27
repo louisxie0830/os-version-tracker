@@ -1,7 +1,7 @@
 import { safeUrl } from '../safe-url.js';
 import { settleSources } from './settle.js';
 import { fetchFeed } from './feed.js';
-import { fetchJson, SLOW_NETWORK_TIMEOUT_MS } from '../net.js';
+import { fetchJson, githubHeaders, SLOW_NETWORK_TIMEOUT_MS } from '../net.js';
 import { feedDay } from '../taipei-date.js';
 import { forgetOtherNews, rememberNews } from '../history.js';
 import { lastGood, rememberGood } from '../last-good.js';
@@ -234,8 +234,10 @@ export { decodeFeedBody } from './feed.js';
 
 /** An empty feed means its format changed (or the address now serves something else); that is a failure */
 async function fetchSource(source: NewsSource): Promise<DevNewsItem[]> {
+  const init = source.json && new URL(source.url).origin === 'https://api.github.com'
+    ? { headers: githubHeaders() } : {};
   const items = source.json
-    ? source.json(await fetchJson<unknown>(source.url, {}, SLOW_NETWORK_TIMEOUT_MS, status => `${source.name} HTTP ${status}`))
+    ? source.json(await fetchJson<unknown>(source.url, init, SLOW_NETWORK_TIMEOUT_MS, status => `${source.name} HTTP ${status}`))
     : (await fetchFeed(source.url)).items as FeedItem[];
   if (!items.length) throw new Error('feed parsed empty');
   return parseSourceItems(source, items);
@@ -273,26 +275,34 @@ export async function fetchDevNews(
   forget: (keepIds: string[]) => void = forgetOtherNews,
 ): Promise<DevNewsItem[]> {
   const statuses: SecuritySourceState[] = [];
+  // Keep each regulator independent: a successful blog must not erase yesterday's notices on a 403.
+  const fallback = new Map<string, DevNewsItem[]>();
   securityNewsStates = statuses;
   const { values } = await settleSources('dev news', sources.map(s => [s.name, async () => {
-    const previous = lastGood<{ at: string }>(`security-news:${s.id}`, now);
+    const key = `security-news:${s.id}`;
+    const cacheItems = ['fsc', 'banking-news', 'banking-penalty', 'masvs'].includes(s.id);
+    const previous = lastGood<{ items?: DevNewsItem[] }>(key, now);
     try {
       const items = await fetcher(s);
       if (!items.length && !s.include) throw new Error('returned no usable data');
       if (s.category === 'security') {
         statuses.push({ id: `news:${s.id}`, label: s.name, url: s.url, status: 'ok', checkedAt: now.toISOString(), lastSuccessAt: now.toISOString(), count: items.length });
-        rememberGood(`security-news:${s.id}`, { at: now.toISOString() }, now);
+        rememberGood(key, { at: now.toISOString(), items: cacheItems ? items : undefined }, now);
       }
       return { source: s, items };
     } catch (error) {
+      // Reuse only unexpired entries. Never turn a failed request into a success or extend the cache TTL.
+      const saved = previous?.value.items;
+      if (cacheItems && Array.isArray(saved) && saved.length) fallback.set(s.id, saved);
+      const note = fallback.has(s.id) ? '（沿用上次成功的資料）' : '';
       if (s.category === 'security') statuses.push({ id: `news:${s.id}`, label: s.name, url: s.url, status: 'failed', checkedAt: now.toISOString(),
-        lastSuccessAt: previous?.fetchedAt, count: 0, error: String((error as Error).message).slice(0, 300) });
+        lastSuccessAt: previous?.fetchedAt, count: 0, error: String((error as Error).message).slice(0, 300) + note });
       throw error;
     }
   }] as const),
     r => r.items.length > 0 || !!r.source.include);
   const lists = sources.map(s => {
-    const fetched = values.get(s.name)?.items;
+    const fetched = values.get(s.name)?.items ?? fallback.get(s.id);
     return s.keep ? remember(s.id, fetched ?? [], now) : fetched ?? [];
   });
   forget(sources.filter(s => s.keep).map(s => s.id));

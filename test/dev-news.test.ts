@@ -211,3 +211,45 @@ test('fetchDevNews: keep feeds add remembered items, an empty keyword pick is an
   assert.equal(count('fsc'), 20, 'its own cap');
   assert.equal(count('twcert-tvn'), 2, 'nothing matched this time, the remembered items still show');
 });
+
+test('MASVS uses GitHub API credentials only for GitHub, never for other news endpoints', async t => {
+  const before = process.env.GITHUB_TOKEN;
+  t.after(() => {
+    if (before === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = before;
+  });
+  process.env.GITHUB_TOKEN = 'local-test';
+  const headers = new Map<string, string | null>();
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, init?: RequestInit) => {
+    headers.set(String(url), new Headers(init?.headers).get('Authorization'));
+    return Response.json([{ tag_name: 'v9.0.0', html_url: 'https://github.com/OWASP/masvs/releases/tag/v9.0.0', published_at: '2026-12-01' }]);
+  });
+  const masvs = source('masvs');
+  const other = { ...masvs, id: 'other', name: 'other', url: 'https://api.github.com.example.org/releases' };
+  await fetchDevNews([masvs, other], undefined, undefined, new Date('2026-12-02'));
+  assert.equal(headers.get(masvs.url), 'Bearer local-test');
+  assert.equal(headers.get(other.url), null);
+});
+
+test('A 403 keeps recent regulator notices with a failure status, never refreshes their age', async t => {
+  const { lastSecurityNewsStates } = await import('../src/fetchers/dev-news.ts');
+  const { resetLastGood } = await import('../src/last-good.ts');
+  resetLastGood();
+  t.after(resetLastGood);
+  const regulators = ['fsc', 'banking-news', 'banking-penalty'].map(source);
+  const run = (day: number, offline: boolean) => fetchDevNews([...regulators, source('swift')], async s => {
+    if (offline && s.id !== 'swift') throw new Error('HTTP 403');
+    return [{ id: s.id + ':1', source: s.name, platform: s.platform, category: s.category, title: s.name,
+      date: '2026-12-01', important: false, url: s.url }];
+  }, undefined, new Date(Date.UTC(2026, 11, day)));
+  assert.equal((await run(1, true)).length, 1);
+  assert.equal((await run(1, false)).length, 4);
+  assert.equal((await run(2, true)).length, 4);
+  for (const s of regulators) {
+    const state = lastSecurityNewsStates().find(x => x.id === 'news:' + s.id)!;
+    assert.equal(state.status, 'failed');
+    assert.equal(state.lastSuccessAt, '2026-12-01T00:00:00.000Z');
+    assert.match(state.error!, /403.*沿用/);
+  }
+  assert.equal((await run(9, true)).length, 1);
+});

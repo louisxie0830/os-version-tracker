@@ -213,23 +213,27 @@ export function parseAppleRequirements(html: string): Deadline[] {
  * Play Console's technical quality requirements: dated requirements that aren't in the policy deadline table
  * (code optimization with R8: obfuscation, optimization and shrinking; memory use; restoring sign-in)
  */
+export const PLAY_PRODUCT_URL = 'https://support.google.com/googleplay/android-developer/answer/18852573?hl=en';
 export const PLAY_TECH_QUALITY_URL = 'https://support.google.com/googleplay/android-developer/answer/17492799?hl=en';
 
 /** Android developer verification: apps on certified devices must come from verified developers, by region and date */
 export const DEVELOPER_VERIFICATION_URL = 'https://developer.android.com/developer-verification/guides?hl=en';
 
 export async function fetchPlayPolicyDeadlines(): Promise<Deadline[]> {
-  const optional = (what: string, url: string, parse: (html: string) => Deadline[]) => fetchHtml(url).then(parse, err => {
+  const optional = (what: string, url: string, parse: (html: string) => Deadline[]) => fetchHtml(url).then(parse).catch(err => {
     console.warn(`[playPolicy] ${what} failed (${(err as Error)?.message ?? err}); policy deadlines without it this time`);
     return [] as Deadline[];
   });
-  const [policies, quality, verification] = await Promise.all([
+  const [policies, quality, product, verification] = await Promise.all([
     fetchPolicyTable(),
     // Pages with the same kind of requirement: without them the policy deadlines still stand
     optional('technical quality requirements', PLAY_TECH_QUALITY_URL, parsePlayTechnicalQuality),
+    optional('product requirements', PLAY_PRODUCT_URL, parsePlayProductRequirements),
     optional('developer verification', DEVELOPER_VERIFICATION_URL, parseDeveloperVerification),
   ]);
-  return [...policies, ...quality, ...verification];
+  // The overview still lists the migrated items. Prefer the dedicated page with the actual thresholds.
+  const migrated = new Set(product.map(d => d.title));
+  return [...policies, ...product, ...quality.filter(d => !migrated.has(d.title)), ...verification];
 }
 
 /**
@@ -278,25 +282,32 @@ const TECH_QUALITY_NAMES: Array<[RegExp, string]> = [
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/**
- * The upcoming requirements on the technical quality page ("Code optimization From February 2027, apps and
- * games on Google Play will need to …"). Google gives only the month, so the date is that month's first day and
- * the detail says the day wasn't announced. The code optimization thresholds come from its table.
- */
-export function parsePlayTechnicalQuality(html: string): Deadline[] {
-  // The page opens with one line per upcoming requirement: "<Name> From <Month> <Year>, apps … will need to …."
+// The product page has one dated paragraph under each heading, plus the thresholds in tables.
+function parsePlayProductRequirements(html: string): Deadline[] {
   const text = cleanText(html);
+  const cards = [...text.matchAll(/(Memory Usage Optimization|DEX Code Optimization) The Requirement: Beginning ([^.]+\.)/gi)]
+    .map(([, name, requirement]) => name + ' Starting ' + requirement);
+  return qualityDeadlines(html, cards.join(' '), PLAY_PRODUCT_URL);
+}
+
+export function parsePlayTechnicalQuality(html: string): Deadline[] {
+  return qualityDeadlines(html, cleanText(html), PLAY_TECH_QUALITY_URL);
+}
+
+// A precise day takes precedence over the first-of-month placeholder used for month-only announcements.
+function qualityDeadlines(html: string, text: string, url: string): Deadline[] {
   const MONTH = MONTH_NAMES.join('|');
   const seen = new Set<string>();
-  const items = [...text.matchAll(new RegExp(`([A-Z][\\w-]*(?: [\\w-]+){0,4}) From (${MONTH}),? (20\\d{2}), ((?:[Aa]pps|[Gg]ames)[^.:]*? need to [^.:]*)[.:]`, 'g'))].flatMap(m => {
-    const [, name, monthName, year, sentence] = m;
-    // The page names a requirement more than once ("Code optimization", "DEX Code optimization"): once each
+  const pattern = new RegExp(`([A-Z][\\w-]*(?: [\\w-]+){0,4}) (?:From|Starting) (${MONTH})(?: (\\d{1,2}))?,? (20\\d{2}), ((?:[Ee]ligible )?(?:[Aa]pps|[Gg]ames)\\b[^.:]*? (?:need to|must) [^.:]*)[.:]`, 'g');
+  const items = [...text.matchAll(pattern)].flatMap(m => {
+    const [, name, monthName, day, year, sentence] = m;
+    const date = calendarDate(`${monthName} ${day ?? '1'}, ${year}`);
+    if (!date) return [];
     const title = `Play 技術品質：${TECH_QUALITY_NAMES.find(([re]) => re.test(name))?.[1] ?? name}`;
     if (seen.has(title)) return [];
     seen.add(title);
-    const month = MONTH_NAMES.indexOf(monthName) + 1;
     let extra = '';
-    if (/optimi[sz]ation/i.test(name)) {
+    if (/code optimi[sz]ation/i.test(name)) {
       const table = parseTables(html).find(t => /games/i.test(t.rows[0]?.join(' ') ?? '') && /apps/i.test(t.rows[0]?.join(' ') ?? ''));
       if (table) {
         const c = columnsOf(table.rows[0], { games: /games/i, apps: /apps/i }, 'Play code optimization table');
@@ -310,11 +321,11 @@ export function parsePlayTechnicalQuality(html: string): Deadline[] {
     if (/sign-?in restor/i.test(name)) extra = restoreSummary(text);
     return [{
       platform: 'Android' as const,
-      date: `${year}-${String(month).padStart(2, '0')}-01`,
+      date,
       title,
-      detail: `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.${extra}${monthOnlyNote('Google', `${year}-${String(month).padStart(2, '0')}-01`)}`,
+      detail: `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.${extra}${day ? '' : monthOnlyNote('Google', date)}`,
       source: 'Play Console technical quality requirements',
-      url: PLAY_TECH_QUALITY_URL,
+      url,
     }];
   });
   if (!items.length) throw new Error('Play technical quality: no dated upcoming requirement found');
@@ -342,7 +353,8 @@ function memorySummary(html: string): string {
     games ? `遊戲：前景 ${range(games, /^foreground/i)}` : '',
     bitmap ? `Bitmap：${[['使用者可感知', /^user[- ]?perceived/i], ['背景', /^background/i], ['快取', /^cached/i]].flatMap(([label, state]) => (limit(state as RegExp) ? [`${label} ${limit(state as RegExp)}`] : [])).join('、') || '見官方表格'}` : '',
   ].filter(Boolean);
-  return parts.length ? ` ${parts.join('；')}；以近 28 天資料評估。` : '';
+  const window = cleanText(html).match(/rolling (\d+)-day (?:period|window)/i)?.[1];
+  return parts.length ? ` ${parts.join('；')}${window ? `；以近 ${window} 天資料評估` : ''}。` : '';
 }
 
 /** Who must support Restore Credentials, and who may be exempt (financial services among them) */
@@ -370,9 +382,9 @@ async function fetchPolicyTable(): Promise<Deadline[]> {
 }
 
 export function parsePlayPolicyDeadlines(html: string): Deadline[] {
-  // The deadline table, raw (its cells' links are wanted too): the one whose header reads Deadline / Policy change
+  // The deadline table, raw (its cells' links are wanted too): the one whose second column changed from Policy change to Change
   const tableHtml = [...html.matchAll(/<table[\s\S]*?<\/table>/g)].map(m => m[0])
-    .find(t => { const header = parseTables(t)[0]?.rows[0] ?? []; return /Deadline/i.test(header[0] ?? '') && /Policy change/i.test(header[1] ?? ''); });
+    .find(t => { const header = parseTables(t)[0]?.rows[0] ?? []; return /Deadline/i.test(header[0] ?? '') && /^(?:Policy )?Change$/i.test(header[1] ?? ''); });
   if (!tableHtml) throw new Error('Play policy deadline table not found');
   const cellsOf = (row: string) => [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1]);
   const hrefs = (cell: string) => [...cell.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map(m => ({ href: m[1].replace(/&amp;/g, '&'), text: cleanText(m[2]) }));

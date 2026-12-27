@@ -304,3 +304,62 @@ test('Apple Support requirements are read with heading links and date headings a
   assert.equal(items[1].date, '2026-04-28');
   assert.ok(items[0].url.startsWith(APPLE_REQUIREMENTS_URL));
 });
+
+test('Play policy accepts the current Change column as well as Policy change, not unrelated tables', () => {
+  const old = fixture('play-policy-deadlines.html');
+  const current = old.replace('>Policy change<', '>Change<');
+  assert.notEqual(current, old);
+  assert.deepEqual(parsePlayPolicyDeadlines(current), parsePlayPolicyDeadlines(old));
+  assert.throws(() => parsePlayPolicyDeadlines(old.replace('>Policy change<', '>Change history<')), /table not found/);
+});
+
+const qualityCards = `<h3>Memory usage optimization</h3><p>Starting February 15, 2027, apps and games must meet memory limits.</p>
+<h3>DEX code optimization</h3><p>Starting February 15, 2027, eligible apps and games must optimize their code.</p>
+<h3>Zero-Tap Sign-In restoration</h3><p>Starting April 2027, apps on Play will need to restore login.</p>`;
+const productPage = `<h1>Preview: Memory Usage Optimization</h1>
+<p>The Requirement: Beginning February 15, 2027, apps must respect the memory budget.</p>
+<p>Measured over a rolling 7-day period.</p>
+<table><tr><th>App State</th><th>Foreground</th><th>Services</th><th>Background</th></tr>
+<tr><td>6 GB</td><td>2 GB</td><td>1 GB</td><td>1 GB</td></tr></table>
+<h2>DEX Code Optimization</h2><p>The Requirement: Beginning February 15, 2027, apps with large DEX files must shrink code.</p>
+<table><tr><th></th><th>Games</th><th>Apps</th></tr><tr><td>Code Optimization</td><td>Games &gt; 50 MB</td><td>Apps &gt; 10 MB</td></tr>
+<tr><td>Obfuscation</td><td>25%</td><td>25%</td></tr></table>`;
+
+test('Play quality distinguishes exact days, months and invalid dates', async () => {
+  const { parsePlayTechnicalQuality } = await import('../src/fetchers/requirements.ts');
+  const items = parsePlayTechnicalQuality(qualityCards);
+  assert.deepEqual(items.map(i => i.date), ['2027-02-15', '2027-02-15', '2027-04-01']);
+  assert.match(items[0].title, /記憶體/);
+  assert.match(items[1].title, /程式碼/);
+  assert.doesNotMatch(items[0].detail, /只公布月份/);
+  assert.match(items[2].detail, /只公布月份/);
+  assert.equal(parsePlayTechnicalQuality(qualityCards.replaceAll('February 15', 'February 30')).length, 1);
+});
+
+test('Play policy uses product thresholds once and keeps the remaining sign-in requirement', async t => {
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u === PLAY_POLICY_URL) return new Response(fixture('play-policy-deadlines.html'));
+    if (u.includes('/18852573')) return new Response(productPage);
+    if (u.includes('/17492799')) return new Response(qualityCards);
+    return new Response(GARBAGE_HTML);
+  });
+  const all = await fetchPlayPolicyDeadlines();
+  const quality = all.filter(d => d.title.startsWith('Play 技術品質'));
+  assert.equal(quality.length, 3);
+  const memory = quality.find(i => i.title.includes('記憶體'))!;
+  assert.match(memory.url, /18852573/);
+  assert.match(memory.detail, /7 天/);
+  assert.doesNotMatch(memory.detail, /28 天/);
+  assert.match(quality.find(i => i.title.includes('程式碼'))!.detail, /Obfuscation 25%/);
+  assert.ok(quality.some(d => d.date === '2027-04-01'));
+});
+
+test('Optional Play parse errors keep valid policies, but a broken primary table still fails', async t => {
+  let primary = fixture('play-policy-deadlines.html');
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) =>
+    new Response(String(url) === PLAY_POLICY_URL ? primary : GARBAGE_HTML));
+  assert.deepEqual(await fetchPlayPolicyDeadlines(), parsePlayPolicyDeadlines(primary));
+  primary = GARBAGE_HTML;
+  await assert.rejects(fetchPlayPolicyDeadlines(), /table not found/);
+});

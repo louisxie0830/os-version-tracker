@@ -199,11 +199,12 @@ export const SOURCE_REGISTER: Record<SourceKey, SourceRecord> = {
     endpoints: [
       { url: 'https://support.google.com/googleplay/android-developer/table/12921780', method: 'HTML 網頁', terms: GOOGLE_TERMS },
       { url: 'https://support.google.com/googleplay/android-developer/answer/17492799', method: 'HTML 網頁', terms: GOOGLE_TERMS },
+      { url: 'https://support.google.com/googleplay/android-developer/answer/18852573', method: 'HTML 網頁', terms: GOOGLE_TERMS },
       { url: 'https://developer.android.com/developer-verification/guides', method: 'HTML 網頁', terms: GOOGLE_TERMS },
     ],
     licence: 'Google 服務條款',
     risk: 'medium',
-    note: '只取政策名稱與期限日期；Play Console 技術品質規定（程式碼混淆與最佳化、記憶體用量、登入還原）另取名稱、生效月份與門檻',
+    note: '只取政策名稱與期限日期；Play Console 技術品質規定（程式碼混淆與最佳化、記憶體用量、登入還原）另取名稱、生效日期或月份與門檻',
   },
   playBilling: {
     endpoints: [

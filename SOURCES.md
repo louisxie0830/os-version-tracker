@@ -172,8 +172,9 @@
 - 端點：
   - HTML 網頁 `https://support.google.com/googleplay/android-developer/table/12921780`（條款：<https://policies.google.com/terms>）
   - HTML 網頁 `https://support.google.com/googleplay/android-developer/answer/17492799`（條款：<https://policies.google.com/terms>）
+  - HTML 網頁 `https://support.google.com/googleplay/android-developer/answer/18852573`（條款：<https://policies.google.com/terms>）
   - HTML 網頁 `https://developer.android.com/developer-verification/guides`（條款：<https://policies.google.com/terms>）
-- 說明：只取政策名稱與期限日期；Play Console 技術品質規定（程式碼混淆與最佳化、記憶體用量、登入還原）另取名稱、生效月份與門檻
+- 說明：只取政策名稱與期限日期；Play Console 技術品質規定（程式碼混淆與最佳化、記憶體用量、登入還原）另取名稱、生效日期或月份與門檻
 
 ### `playBilling`：Play Billing Library 淘汰時程
 
