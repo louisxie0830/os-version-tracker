@@ -246,6 +246,11 @@ export const REFRESH_DEPS = {
   lastGood,
   rememberGood,
   saveLastGood,
+  /**
+   * Each regulator feed's state from this refresh's developer news fetch (FSC, Banking Bureau, MASVS). Empty
+   * when the news fetcher was replaced: the states belong to the real one
+   */
+  newsSourceStates: (devNewsFetcher: () => Promise<DevNewsItem[]>) => (devNewsFetcher === FETCHERS.devNews ? lastSecurityNewsStates() : []),
   /** Whether this refresh will be seen (the static build's publish gate; the server shows every refresh) */
   willPublish: (sources: Record<SourceKey, SourceInfo>): boolean => publishDecision(sources).publish,
   /**
@@ -466,8 +471,13 @@ async function refreshSources(deps: RefreshDeps): Promise<AllVersions> {
 
   // Sources that worked but came back with holes: far fewer items than usual (above), a field missing for some apps
   if (sources.twBanks?.ok) quality.set('twBanks', [...bankFieldGaps(TW_BANK_APPS, twBanks), ...(quality.get('twBanks') ?? [])]);
+  const newsStates = deps.newsSourceStates(f.devNews);
+  // fetchDevNews succeeds when any feed answers, so a regulator feed that failed (or was read from its shorter
+  // official index instead) would otherwise leave developer news looking healthy
+  const newsGaps = newsStates.filter(s => s.status !== 'ok').map(s => `${s.label}：${s.error ?? s.status}`);
+  if (sources.devNews?.ok && newsGaps.length) quality.set('devNews', [...(quality.get('devNews') ?? []), ...newsGaps]);
   if (security) {
-    if (f.devNews === FETCHERS.devNews) security.newsSources = lastSecurityNewsStates();
+    if (f.devNews === FETCHERS.devNews) security.newsSources = newsStates;
     security.financialNotices = financialTimeline(devNews, security.financialNotices ?? [],
       deps.lastGood<SecurityReport>('security', now())?.value.financialNotices ?? [], now().toISOString());
     const partial = (security.subsources ?? []).filter(s => s.status !== 'ok').map(s => `${s.label}：${s.error ?? s.status}`);

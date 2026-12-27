@@ -371,3 +371,24 @@ test('every kind of tracked item names real sources to answer for it', async () 
   const data = await harness().run();
   for (const item of data.tracked) assert.ok(item.id.slice(0, item.id.indexOf(':')) in ITEM_SOURCES, item.id);
 });
+
+test('quality diagnostics: a regulator feed served from its fallback marks developer news incomplete instead of healthy', async () => {
+  const checkedAt = NOW.toISOString();
+  const states = [
+    { id: 'news:fsc', label: '金管會新聞稿', url: 'https://www.fsc.gov.tw/', status: 'partial' as const, checkedAt, count: 3, error: 'RSS HTTP 403，改查行政院部會新聞，僅涵蓋近期公告' },
+    { id: 'news:masvs', label: 'OWASP MASVS', url: 'https://mas.owasp.org/', status: 'ok' as const, checkedAt, count: 9 },
+  ];
+  const { calls, run } = harness({}, { newsSourceStates: () => states });
+  const data = await run();
+  assert.equal(data.sources.devNews.ok, true, 'other feeds still answered');
+  assert.deepEqual(lastRefreshDiagnostics().quality.devNews, ['金管會新聞稿：RSS HTTP 403，改查行政院部會新聞，僅涵蓋近期公告']);
+  assert.ok(calls.quality.some(q => q.source === 'devNews' && q.problems.length === 1), 'quality alert raised');
+  // Every feed answering is healthy again
+  const healthy = harness({}, { newsSourceStates: () => states.map(s => ({ ...s, status: 'ok' as const, error: undefined })) });
+  await healthy.run();
+  assert.equal(lastRefreshDiagnostics().quality.devNews, undefined);
+  // A failed developer news source is reported as a failure, not also as incomplete
+  const failed = harness({ devNews: async () => { throw new Error('down'); } }, { newsSourceStates: () => states });
+  await failed.run();
+  assert.equal(lastRefreshDiagnostics().quality.devNews, undefined);
+});
