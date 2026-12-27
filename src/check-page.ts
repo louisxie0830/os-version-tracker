@@ -9,7 +9,8 @@
  * - structure: duplicate ids, broken anchors and id references, controls without a name
  * - text contrast below WCAG AA
  *
- * and this side checks that every local file the page references exists. Exits 1 on any finding.
+ * and this side checks that every local file the page references exists and that the page stays within its size
+ * budget (PAGE_BUDGET). Exits 1 on any finding.
  *
  * Usage: node dist/check-page.js [siteDir]   (CHROME_PATH overrides the browser; CHECK_PAGES=index.html,…
  * limits the pages, e.g. to the one page a scheduled data refresh changes)
@@ -39,6 +40,22 @@ export const ATTEMPT_TIMEOUT_MS = 90_000;
 export const ATTEMPTS = 3;
 // Works from both src/ (tsx) and dist/ (compiled)
 const PROBE_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'page-probe.js');
+
+/**
+ * What a page may weigh: its HTML and its table rows (each row is DOM a phone has to build and lay out). The home
+ * page was 3.6 MB with 3,300 rows before the long lists moved out of it (about 0.7 MB and 500 rows after): over
+ * either limit means something long is back in the page and should load on demand instead
+ */
+export const PAGE_BUDGET = { bytes: 1_500_000, rows: 1_500 };
+
+export function pageBudgetProblems(html: string, budget = PAGE_BUDGET): string[] {
+  const bytes = Buffer.byteLength(html);
+  const rows = html.match(/<tr\b/g)?.length ?? 0;
+  return [
+    ...(bytes > budget.bytes ? [`HTML is ${(bytes / 1e6).toFixed(2)} MB, over the ${(budget.bytes / 1e6).toFixed(1)} MB budget`] : []),
+    ...(rows > budget.rows ? [`${rows} table rows, over the ${budget.rows} budget`] : []),
+  ];
+}
 
 function findChrome(): string {
   const candidates = [
@@ -133,7 +150,12 @@ export async function checkPage(
   const files = present.flatMap(page => [PROBE_PAGE, ...widths.flatMap(w => themes.map(t => frameName(w, t)))].map(f => path.join(root, path.dirname(page), f)));
   const profiles = mkdtempSync(path.join(tmpdir(), 'check-page-'));
   const probe = readFileSync(PROBE_SCRIPT, 'utf8');
-  for (const page of present) writeFileSync(path.join(root, path.dirname(page), PROBE_PAGE), probePage(readFileSync(path.join(root, page), 'utf8'), probe));
+  const budgets = new Map<string, string[]>();
+  for (const page of present) {
+    const html = readFileSync(path.join(root, page), 'utf8');
+    budgets.set(page, pageBudgetProblems(html));
+    writeFileSync(path.join(root, path.dirname(page), PROBE_PAGE), probePage(html, probe));
+  }
 
   const check = async ({ page, width, theme }: { page: string; width: number; theme: string }): Promise<PageResult> => {
     const dir = path.join(root, path.dirname(page));
@@ -168,6 +190,8 @@ export async function checkPage(
     }
     const missing = missingRefs(dir, report.localRefs ?? []);
     if (missing.length) report.issues['link to a missing file'] = missing;
+    const heavy = budgets.get(page) ?? [];
+    if (heavy.length) report.issues['page size budget'] = heavy;
     return { ...report, page, width, theme };
   };
 

@@ -392,3 +392,15 @@ test('quality diagnostics: a regulator feed served from its fallback marks devel
   await failed.run();
   assert.equal(lastRefreshDiagnostics().quality.devNews, undefined);
 });
+
+test('the published data has no repeats: entries a source lists twice are removed, and the run says how many', async () => {
+  const twice = [...devNews(3), ...devNews(3)];
+  const { run } = harness({ devNews: async () => twice });
+  const data = await run();
+  assert.equal(data.devNews.length, 3);
+  assert.deepEqual(new Set(data.tracked.map(t => t.id)).size, data.tracked.length, 'one tracked item per id');
+  assert.ok(lastRefreshDiagnostics().duplicates?.some(d => d.list === 'devNews' && d.count === 3));
+  const clean = harness();
+  await clean.run();
+  assert.deepEqual(lastRefreshDiagnostics().duplicates, [], 'the snapshot itself has no repeats');
+});

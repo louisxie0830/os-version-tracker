@@ -20,6 +20,8 @@ export interface UrgentItem {
   action: string;
   url: string;
   date: string; // YYYY-MM-DD
+  /** The CVEs it is about: the alert issues put items about the same CVE together (security-alerts.ts) */
+  cves?: string[];
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,6 +51,7 @@ export function urgentSecurityItems(data: Pick<AllVersions, 'security' | 'devNew
       action: KEV_ACTION[v.platform],
       url: v.url,
       date: v.dateAdded,
+      cves: [v.cve],
     })),
     ...(s?.apple ?? []).filter(r => r.exploited.length && r.url && r.date >= since(URGENT_DAYS.exploited)).map(r => ({
       key: `apple:${r.url}`,
@@ -58,6 +61,7 @@ export function urgentSecurityItems(data: Pick<AllVersions, 'security' | 'devNew
       action: `提醒使用者更新到 ${r.name} 以上。`,
       url: r.url!,
       date: r.date,
+      cves: r.exploited,
     })),
     ...(s?.chrome ?? []).filter(c => c.exploited.length && c.published >= since(URGENT_DAYS.exploited)).map(c => ({
       key: `chrome:${c.version}`,
@@ -67,6 +71,7 @@ export function urgentSecurityItems(data: Pick<AllVersions, 'security' | 'devNew
       action: `提醒使用者把 Chrome 與 Android System WebView 更新到 ${c.version} 以上（App 內的 WebView 跟著它更新）。`,
       url: c.url,
       date: c.published,
+      cves: c.exploited,
     })),
     ...(s?.android ?? []).filter(b => b.exploited.length && b.published >= since(URGENT_DAYS.bulletin)).map(b => ({
       key: `android:${b.url}`,
@@ -76,6 +81,7 @@ export function urgentSecurityItems(data: Pick<AllVersions, 'security' | 'devNew
       action: `提醒使用者安裝系統更新，確認安全性修補程式等級在 ${b.patchLevels.at(-1) ?? '本月'} 以上。`,
       url: b.url,
       date: b.published,
+      cves: b.exploited,
     })),
     ...(s?.vendors ?? []).filter(b => b.exploited.length && b.published >= since(URGENT_DAYS.bulletin)).map(b => ({
       key: `vendor:${b.url}`,
@@ -87,6 +93,7 @@ export function urgentSecurityItems(data: Pick<AllVersions, 'security' | 'devNew
         : `提醒 ${b.vendor} 使用者安裝這個月的安全性更新${b.patchLevel ? `（修補程式等級 ${b.patchLevel} 以上）` : ''}。`,
       url: b.url,
       date: b.published,
+      cves: b.exploited,
     })),
     ...(s?.advisories ?? []).filter(a => (a.severity === 'critical' || a.severity === 'high') && a.published >= since(URGENT_DAYS.advisory)).map(a => ({
       key: `ghsa:${a.id}`,
@@ -96,6 +103,7 @@ export function urgentSecurityItems(data: Pick<AllVersions, 'security' | 'devNew
       action: a.ranges.map(r => r.patched ? `${r.package} 升級到 ${r.patched} 以上` : `確認 ${r.package} 是否在受影響版本（${r.vulnerable ?? '見公告'}）內`).join('；') + '。',
       url: a.url,
       date: a.published,
+      cves: a.cve ? [a.cve] : [],
     })),
     ...(data.devNews ?? []).filter(n => n.category === 'security' && n.important && TW_AUTHORITY.includes(sourceId(n)) && n.date >= since(URGENT_DAYS.notice)).map(n => ({
       key: `notice:${n.url}`,
@@ -105,6 +113,7 @@ export function urgentSecurityItems(data: Pick<AllVersions, 'security' | 'devNew
       action: '依公告確認是否使用受影響的產品或服務（含後端與開發工具），並依建議修補或更新。',
       url: n.url,
       date: n.date,
+      cves: [...new Set(n.title.match(/CVE-\d{4}-\d{4,}/gi)?.map(c => c.toUpperCase()) ?? [])],
     })),
   ];
   const seen = new Set<string>();

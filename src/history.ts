@@ -142,6 +142,37 @@ export function bankAppKey(app: TaiwanBankApp): string {
  * last year, newest first. The first refresh is only a baseline. A platform missing this time (that store
  * page failed) keeps its previous value instead of counting as a change.
  */
+/** "V1.4.3" and "1.4.3" are one version: the store pages write it both ways */
+export const plainVersion = (v: string): string => v.trim().replace(/^v(?=\d)/i, '');
+
+/**
+ * The change history without repeats, run on every refresh (and on what earlier builds recorded). The stores
+ * now and then answer with an older cached page, so a value can flip back and forth within a day, and the same
+ * update can come back on a later day written another way ("V1.4.4" / "1.4.4"):
+ * - versions compared and kept without a leading "v"; a "change" to the same version is none
+ * - an app version going down is a stale page, not a release: left out
+ * - a change and its exact reverse on the same day cancel out (13.0 → 15.0 → 13.0 → 15.0 is one change)
+ * - one change (same app, store, field, from and to) is listed once, on the day it was first seen
+ */
+export function tidyBankChanges(changes: BankChange[]): BankChange[] {
+  const ordered = changes.map((c, i) => ({ c: c.field === 'app-version' ? { ...c, from: plainVersion(c.from), to: plainVersion(c.to) } : c, i }))
+    .filter(({ c }) => c.from !== c.to && !(c.field === 'app-version' && c.from && compareVersions(c.to, c.from) < 0))
+    .sort((a, b) => a.c.date.localeCompare(b.c.date) || a.i - b.i)
+    .map(({ c }) => c);
+  const stream = (c: BankChange) => `${c.key}|${c.platform}|${c.field ?? 'min-os'}`;
+  const kept: BankChange[] = [];
+  for (const c of ordered) {
+    // The latest kept change of this app's value on the same day, if it is this one backwards
+    let at = kept.length - 1;
+    while (at >= 0 && stream(kept[at]) !== stream(c)) at--;
+    const last = kept[at];
+    if (last && last.date === c.date && last.from === c.to && last.to === c.from) { kept.splice(at, 1); continue; }
+    kept.push(c);
+  }
+  const seen = new Set<string>();
+  return kept.filter(c => { const id = `${stream(c)}|${c.from}|${c.to}`; return !seen.has(id) && !!seen.add(id); });
+}
+
 export function recordBankVersions(apps: TaiwanBankApp[], now = new Date(), keys?: readonly string[]): BankChange[] {
   // The day in Taiwan (the morning build runs at 21:43 UTC, still the day before in UTC)
   const today = taipeiToday(now);
@@ -160,10 +191,12 @@ export function recordBankVersions(apps: TaiwanBankApp[], now = new Date(), keys
       }
       current[platform] = info.minOs;
       const versionKey = platform === 'iOS' ? 'iOSAppVersion' : 'AndroidAppVersion';
-      const version = info.version?.trim();
+      const version = info.version ? plainVersion(info.version) : '';
       // Per-device builds and incomplete store responses must not erase the last known app version.
       if (!version || /varies|依裝置|因裝置/i.test(version)) continue;
-      const oldVersion = previous?.[versionKey];
+      const oldVersion = previous?.[versionKey] ? plainVersion(previous[versionKey]!) : undefined;
+      // An older version than the last one seen is a stale store page: keep the newer one, record nothing
+      if (oldVersion && compareVersions(version, oldVersion) < 0) continue;
       const releaseDate = info.updated && /^\d{4}-\d{2}-\d{2}$/.test(info.updated)
         && Number.isFinite(Date.parse(info.updated))
         && new Date(info.updated).toISOString().slice(0, 10) === info.updated
@@ -184,7 +217,7 @@ export function recordBankVersions(apps: TaiwanBankApp[], now = new Date(), keys
     for (const key of Object.keys(state.banks)) if (!current.has(key)) delete state.banks[key];
   }
   const since = new Date(now.getTime() - KEEP_CHANGES_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  state.bankChanges = state.bankChanges.filter(c => c.date >= since);
+  state.bankChanges = tidyBankChanges(state.bankChanges.filter(c => c.date >= since));
   recordBankSnapshot(today, now);
   saveState();
   return [...state.bankChanges].sort((a, b) => b.date.localeCompare(a.date));

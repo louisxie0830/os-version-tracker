@@ -5,7 +5,7 @@ import { parseAndroidBulletinIndex } from '../src/fetchers/security.ts';
 import type { SecurityReport } from '../src/fetchers/security.ts';
 import { githubReleaseItems, type DevNewsItem } from '../src/fetchers/dev-news.ts';
 import { urgentSecurityItems } from '../src/security-urgent.ts';
-import { issueBody, MAX_PER_RUN, sendSecurityIssues, sentKeys, toSend } from '../src/security-alerts.ts';
+import { groupByCve, issueBody, MAX_PER_RUN, sendSecurityIssues, sentIssues, sentKeys, toSend } from '../src/security-alerts.ts';
 
 /**
  * The vendor parsers (Chrome Releases, Pixel, Samsung, MediaTek) against markup in each site's layout, the
@@ -167,4 +167,69 @@ test('sentKeys: a failed list stops everything (sending blind could repeat every
   });
   assert.equal(pages, 2);
   assert.equal(keys.size, 103);
+});
+
+const cveItem = (key: string, date: string, cves: string[], source = key.split(':')[0]) => ({ ...item(key, date), source, cves });
+
+test('urgentSecurityItems: each item names its CVEs, Taiwan notices from their titles', () => {
+  const items = urgentSecurityItems({
+    security: report({
+      exploited: [{ cve: 'CVE-2026-9001', platform: 'iOS', product: 'Apple iOS', name: 'UAF', dateAdded: '2026-11-10', description: '', ransomware: false, url: 'https://nvd/1' }],
+      apple: [{ name: 'iOS 27.2.1', url: 'https://support.apple.com/1', date: '2026-11-09', exploited: ['CVE-2026-9001', 'CVE-2026-9003'] }],
+    }),
+    devNews: [{ ...news('acs', '2026-11-21'), title: '請儘速修補 cve-2026-9001 與 CVE-2026-9001' }],
+  }, NOW);
+  assert.deepEqual(Object.fromEntries(items.map(i => [i.key.split(':')[0], i.cves])), {
+    kev: ['CVE-2026-9001'], apple: ['CVE-2026-9001', 'CVE-2026-9003'], notice: ['CVE-2026-9001'],
+  });
+});
+
+test('groupByCve: items sharing a CVE, directly or through another item, go together; the rest stay apart', () => {
+  const groups = groupByCve([
+    cveItem('kev:a', '2026-11-20', ['CVE-1']), cveItem('ghsa:x', '2026-11-20', []), cveItem('chrome:b', '2026-11-20', ['CVE-2']),
+    cveItem('apple:c', '2026-11-20', ['CVE-1', 'CVE-2']), cveItem('notice:d', '2026-11-20', ['CVE-9']),
+  ]);
+  assert.deepEqual(groups.map(g => g.map(i => i.key)), [['kev:a', 'chrome:b', 'apple:c'], ['ghsa:x'], ['notice:d']]);
+});
+
+test('sendSecurityIssues: one issue for the sources of the same CVE, the update first; a later source is a comment on it', async () => {
+  const calls: Array<{ path: string; method?: string; body?: Record<string, unknown> }> = [];
+  let issues: Array<{ number: number; body: string }> = [];
+  const gh = async (path: string, _token: string, init: { method?: string; body?: unknown } = {}) => {
+    calls.push({ path, method: init.method, body: init.body as Record<string, unknown> });
+    if (!init.method) return { ok: true, status: 200, data: issues };
+    if (init.method === 'POST' && path.endsWith('/issues')) return { ok: true, status: 201, data: { number: 7 } };
+    return { ok: true, status: 200, data: {} };
+  };
+  // First run: KEV and Apple about the same CVE, and an unrelated advisory
+  const first = [cveItem('kev:CVE-2026-1001', '2026-11-20', ['CVE-2026-1001']), cveItem('apple:u1', '2026-11-20', ['CVE-2026-1001']), cveItem('ghsa:g', '2026-11-20', [])];
+  assert.deepEqual(await sendSecurityIssues(first, { repo: 'o/r', token: 't' }, '', NOW, gh), ['apple:u1', 'kev:CVE-2026-1001', 'ghsa:g']);
+  const opened = calls.filter(c => c.method === 'POST');
+  assert.equal(opened.length, 2, 'two issues, not three');
+  assert.equal(opened[0].body!.title, '[資安] T apple:u1（2 個來源）', 'the update leads, the count of sources follows');
+  const merged = String(opened[0].body!.body);
+  assert.match(merged, /2 個來源回報了相同的漏洞（CVE-2026-1001）/);
+  assert.ok(merged.indexOf('### 1. apple') < merged.indexOf('### 2. kev'));
+  assert.match(merged, /<!-- security-key: apple:u1 -->\n<!-- security-key: kev:CVE-2026-1001 -->\n<!-- security-cve: CVE-2026-1001 -->/);
+
+  // Next run: a phone maker reports the same CVE; the issue (now in the list) gets a comment and the new key
+  issues = [{ number: 7, body: merged }, { number: 8, body: String(opened[1].body!.body) }];
+  calls.length = 0;
+  const later = [...first, cveItem('vendor:sam', '2026-11-21', ['CVE-2026-1001'], 'Samsung')];
+  assert.deepEqual(await sendSecurityIssues(later, { repo: 'o/r', token: 't' }, '', NOW, gh), ['vendor:sam']);
+  assert.equal(calls.filter(c => c.method === 'POST' && c.path.endsWith('/issues')).length, 0, 'no new issue');
+  const comment = calls.find(c => c.path === '/repos/o/r/issues/7/comments')!;
+  assert.match(String(comment.body!.body), /其他來源也回報了這個漏洞（CVE-2026-1001）[\s\S]*### Samsung：T vendor:sam/);
+  const patch = calls.find(c => c.method === 'PATCH')!;
+  assert.equal(patch.path, '/repos/o/r/issues/7');
+  assert.match(String(patch.body!.body), /<!-- security-key: vendor:sam -->/);
+  assert.deepEqual([...(await sentIssues('o/r', 't', async () => ({ ok: true, status: 200, data: [{ number: 7, body: String(patch.body!.body) }] }))).keys].sort(),
+    ['apple:u1', 'kev:CVE-2026-1001', 'vendor:sam'], 'the next run sees every key in the issue');
+});
+
+test('sendSecurityIssues: a failed comment sends nothing for those sources, so the next run tries again', async () => {
+  const gh = async (path: string, _token: string, init: { method?: string } = {}) => !init.method
+    ? { ok: true, status: 200, data: [{ number: 3, body: '<!-- security-key: kev:CVE-2026-1001 -->\n<!-- security-cve: CVE-2026-1001 -->' }] }
+    : { ok: !path.endsWith('/comments'), status: path.endsWith('/comments') ? 500 : 200, data: {} };
+  assert.deepEqual(await sendSecurityIssues([cveItem('apple:u', '2026-11-21', ['CVE-2026-1001'])], { repo: 'o/r', token: 't' }, '', NOW, gh), []);
 });

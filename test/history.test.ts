@@ -195,3 +195,16 @@ test('saved App versions and release events survive state normalization', () => 
   assert.deepEqual(restored.value.bankChanges, [event]);
   assert.deepEqual(restored.repaired, []);
 });
+
+test('a stale store page (an older version, or the same written "V1.3.1") records nothing and keeps the newer version', () => {
+  resetHistoryState();
+  const day = (d: number) => new Date(`2026-11-${d}T04:00:00Z`);
+  recordBankVersions([releaseApp('1.3.0')], day(17));
+  assert.equal(recordBankVersions([releaseApp('1.3.1')], day(18)).length, 2);
+  // The store answers with its old page, then the new one again, then writes the version with a "V"
+  assert.equal(recordBankVersions([releaseApp('1.3.0')], day(19)).length, 2, 'no downgrade recorded');
+  assert.equal(recordBankVersions([releaseApp('1.3.1')], day(19)).length, 2, 'no second 1.3.0 → 1.3.1');
+  assert.equal(recordBankVersions([releaseApp('V1.3.1')], day(20)).length, 2, '"V1.3.1" is 1.3.1');
+  const next = recordBankVersions([releaseApp('V1.3.2', '2026-11-21')], day(21));
+  assert.deepEqual(next.filter(c => c.date === '2026-11-21').map(c => `${c.from} → ${c.to}`), ['1.3.1 → 1.3.2', '1.3.1 → 1.3.2']);
+});

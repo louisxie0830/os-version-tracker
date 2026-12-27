@@ -44,5 +44,10 @@ export function buildRunSummary(
     // Problems first, then the rest
     ...rows.map((r, i) => ({ ...r, i })).sort((a, b) => a.order - b.order || a.i - b.i).map(r => r.line),
     '',
+    // Every refresh is published without repeats (dedupe.ts); what it had to remove shows where sources overlap
+    diagnostics.duplicates?.length
+      ? `🧹 移除重複資料：${diagnostics.duplicates.map(d => `\`${d.list}\` ${d.count} 筆`).join('、')}`
+      : '✅ 沒有重複資料',
+    '',
   ].join('\n');
 }

@@ -1,4 +1,5 @@
 import { reportDataQuality, reportSourceStatus } from './alerts.js';
+import { dedupeData, type Removed } from './dedupe.js';
 import { bankFieldGaps, countProblems } from './quality.js';
 import { lastGood, rememberGood, saveLastGood } from './last-good.js';
 import { publishDecision } from './publish-health.js';
@@ -115,6 +116,8 @@ export interface RefreshDiagnostics {
   errors: Partial<Record<SourceKey, string>>;
   quality: Partial<Record<SourceKey, string[]>>;
   counts: Partial<Record<SourceKey, Record<string, number>>>;
+  /** Repeated entries the last step removed, per list (dedupe.ts) */
+  duplicates?: Removed[];
 }
 
 let diagnostics: RefreshDiagnostics = { errors: {}, quality: {}, counts: {} };
@@ -511,7 +514,7 @@ async function refreshSources(deps: RefreshDeps): Promise<AllVersions> {
   for (const [key, value] of fresh) if (sources[key]?.ok) deps.rememberGood(key, value, now());
   deps.saveLastGood();
 
-  return {
+  const assembled: AllVersions = {
     ios,
     android,
     appleDeadline,
@@ -564,4 +567,9 @@ async function refreshSources(deps: RefreshDeps): Promise<AllVersions> {
     sources,
     cachedAt: now().toISOString(),
   };
+  // Published without repeats (dedupe.ts): sources overlap and stale pages bring back what was already listed
+  const { data, removed } = dedupeData(assembled);
+  run.duplicates = removed;
+  if (removed.length) console.warn(`[dedupe] removed repeated entries: ${removed.map(r => `${r.list} ${r.count}`).join(', ')}`);
+  return data;
 }
